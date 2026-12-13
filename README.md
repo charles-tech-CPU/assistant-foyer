@@ -41,7 +41,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 |---|---|---|
 | `DATABASE_URL` | `sqlite:///./assistant.db` | base SQLite (dans l'image Docker : `/data/assistant.db`) |
 | `TIMEZONE` | `Europe/Paris` | fuseau du foyer |
-| `CORS_ALLOWED_ORIGINS` | dev 5181 + `https://serveur-foyer.tail0af124.ts.net:8288` | origines du frontend |
+| `CORS_ALLOWED_ORIGINS` | dev 5181 + `https://serveur-foyer.tail0af124.ts.net:8289` | origines du frontend |
 | `CALENDAR_URL`, `CAMERA_URL`, `FOOTBALL_URL`, `TENNIS_URL`, `LOL_URL` | `http://localhost:808x` | API des autres applis (en prod : adresses du réseau Docker) |
 | `BRIEF_TIME` | `05:45` | heure de préparation du brief |
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
@@ -52,4 +52,4 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 
 - Backend : `backend/Dockerfile` (port 8088, volume `/data` pour la base).
 - Frontend : `frontend/Dockerfile` (nginx, port 80).
-- Accès **uniquement via Tailscale** (HTTPS) : backend 8388, frontend 8288 (ports à confirmer avec le `docker-compose.yml` du serveur), pas de port HTTP publié sur le réseau local.
+- Accès **uniquement via Tailscale** (HTTPS) : backend 8388, frontend 8289 (8189 côté HTTP, 8188 étant pris par lolmanager-frontend), pas de port HTTP publié sur le réseau local.

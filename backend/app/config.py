@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Paris"
 
     # Origines autorisees a appeler l'API (frontend), separees par des virgules.
-    cors_allowed_origins: str = "http://localhost:5181,https://serveur-foyer.tail0af124.ts.net:8288"
+    cors_allowed_origins: str = "http://localhost:5181,https://serveur-foyer.tail0af124.ts.net:8289"
 
     # API des autres applis du foyer (en prod : adresses internes au reseau Docker).
     calendar_url: str = "http://localhost:8084"
