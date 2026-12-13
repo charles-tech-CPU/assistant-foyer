@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+*.db
+.env
+.idea/
+# Secrets (jeton Gmail, cle client OAuth) : jamais dans le depot
+secrets/

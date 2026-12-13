@@ -1,0 +1,44 @@
+"""Point d'entree de l'API de l'assistant (FastAPI)."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import Settings, get_settings
+from app.db import init_engine
+from app.routers import brief, homework, watchlist
+from app.scheduler import start_scheduler
+
+
+def create_app(settings: Settings | None = None, scheduler: bool = True) -> FastAPI:
+    """Fabrique de l'appli : uvicorn app.main:create_app --factory."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
+    settings = settings or get_settings()
+    init_engine(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        job = start_scheduler(settings) if scheduler else None
+        yield
+        if job:
+            job.shutdown(wait=False)
+
+    app = FastAPI(title="assistant-foyer", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.split(settings.cors_allowed_origins),
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(brief.router)
+    app.include_router(homework.router)
+    app.include_router(watchlist.router)
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok"}
+
+    return app

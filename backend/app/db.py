@@ -1,0 +1,46 @@
+"""Connexion SQLite (SQLAlchemy) : une session par requete, tables creees au demarrage."""
+
+from collections.abc import Iterator
+
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+_engine: Engine | None = None
+_session_factory: sessionmaker[Session] | None = None
+
+
+def init_engine(url: str) -> Engine:
+    """(Re)cree le moteur ; les tests s'en servent pour une base en memoire."""
+    global _engine, _session_factory
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    if url in ("sqlite://", "sqlite:///:memory:"):
+        from sqlalchemy.pool import StaticPool
+
+        _engine = create_engine(url, connect_args=connect_args, poolclass=StaticPool)
+    else:
+        _engine = create_engine(url, connect_args=connect_args)
+    _session_factory = sessionmaker(bind=_engine, expire_on_commit=False)
+    from app import models  # noqa: F401  (enregistre les tables)
+
+    Base.metadata.create_all(_engine)
+    return _engine
+
+
+def new_session() -> Session:
+    if _session_factory is None:
+        raise RuntimeError("Base non initialisee : appeler init_engine()")
+    return _session_factory()
+
+
+def get_session() -> Iterator[Session]:
+    session = new_session()
+    try:
+        yield session
+    finally:
+        session.close()

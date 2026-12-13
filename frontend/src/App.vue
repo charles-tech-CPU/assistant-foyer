@@ -1,0 +1,25 @@
+<template>
+  <header class="topbar">
+    <h1><a :href="PORTAL_URL" class="back">← Portail</a> Assistant</h1>
+    <nav aria-label="Pages">
+      <router-link to="/">Brief du jour</router-link>
+      <router-link to="/devoirs">Devoirs</router-link>
+      <router-link to="/a-regarder">À regarder</router-link>
+    </nav>
+  </header>
+  <main>
+    <router-view />
+  </main>
+</template>
+
+<script setup>
+import { PORTAL_URL } from './portal'
+</script>
+
+<style scoped>
+.back {
+  font-size: 15px;
+  font-weight: 600;
+  margin-right: 10px;
+}
+</style>

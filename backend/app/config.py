@@ -1,0 +1,52 @@
+"""Reglages de l'assistant, lus dans les variables d'environnement (valeurs par defaut pour le dev)."""
+
+from functools import lru_cache
+from zoneinfo import ZoneInfo
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Base SQLite (devoirs, liste a regarder, briefs) : un fichier dans un volume Docker en prod.
+    database_url: str = "sqlite:///./assistant.db"
+    timezone: str = "Europe/Paris"
+
+    # Origines autorisees a appeler l'API (frontend), separees par des virgules.
+    cors_allowed_origins: str = "http://localhost:5181,https://serveur-foyer.tail0af124.ts.net:8288"
+
+    # API des autres applis du foyer (en prod : adresses internes au reseau Docker).
+    calendar_url: str = "http://localhost:8084"
+    camera_url: str = "http://localhost:8086"
+    football_url: str = "http://localhost:8081"
+    tennis_url: str = "http://localhost:8082"
+    lol_url: str = "http://localhost:8080"
+    http_timeout_seconds: float = 10.0
+
+    # Brief du matin : heure de preparation (il doit etre pret vers 6h).
+    brief_time: str = "05:45"
+
+    # Sport : creneau fixe en semaine, le matin le week-end.
+    sport_weekday_time: str = "18:30"
+    sport_weekend_label: str = "le matin"
+
+    # Equipes suivies (noms tels qu'ils apparaissent dans foot-results et lol-results).
+    football_teams: str = "Lyon,Paris Saint-Germain,Real Madrid"
+    lol_teams: str = "Karmine Corp,Fnatic"
+
+    # Prenom affiche pour les devoirs (defini sur le serveur, jamais dans le depot public).
+    child_name: str = ""
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
+
+    @staticmethod
+    def split(value: str) -> list[str]:
+        return [v.strip() for v in value.split(",") if v.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
