@@ -7,12 +7,15 @@
   </div>
 
   <form class="form-row card" @submit.prevent="add">
-    <input v-model="form.subject" list="subjects" placeholder="Matière" aria-label="Matière" maxlength="60" required />
+    <label class="sr-only" for="hw-subject">Matière</label>
+    <input id="hw-subject" v-model="form.subject" list="subjects" placeholder="Matière" maxlength="60" required />
     <datalist id="subjects">
       <option v-for="s in SUBJECTS" :key="s" :value="s" />
     </datalist>
-    <input v-model="form.description" placeholder="Ce qu'il faut faire" aria-label="Description" maxlength="2000" required />
-    <input v-model="form.dueDate" type="date" aria-label="À rendre le" required />
+    <label class="sr-only" for="hw-description">Description</label>
+    <input id="hw-description" v-model="form.description" placeholder="Ce qu'il faut faire" maxlength="2000" required />
+    <label class="sr-only" for="hw-due">À rendre le</label>
+    <input id="hw-due" v-model="form.dueDate" type="date" required />
     <button type="submit">Ajouter</button>
   </form>
   <p v-if="error" class="error">{{ error }}</p>

@@ -22,9 +22,11 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         job = start_scheduler(settings) if scheduler else None
-        yield
-        if job:
-            job.shutdown(wait=False)
+        try:
+            yield
+        finally:
+            if job:
+                job.shutdown(wait=False)
 
     app = FastAPI(title="assistant-foyer", lifespan=lifespan)
     app.add_middleware(

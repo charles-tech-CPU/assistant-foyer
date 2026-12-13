@@ -13,6 +13,8 @@ from app.deps import get_now
 from app.models import WatchItem
 from app.sources.local import watch_suggestion
 
+NOT_FOUND = {404: {"description": "Element introuvable"}}
+
 router = APIRouter(prefix="/api/watchlist", tags=["a regarder"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -56,7 +58,7 @@ def create_watch(body: WatchIn, session: SessionDep, now: NowDep) -> WatchOut:
     return WatchOut.of(w)
 
 
-@router.patch("/{item_id}")
+@router.patch("/{item_id}", responses=NOT_FOUND)
 def mark_watch(item_id: int, body: WatchPatch, session: SessionDep) -> WatchOut:
     w = _find(session, item_id)
     w.watched = body.watched
@@ -64,7 +66,7 @@ def mark_watch(item_id: int, body: WatchPatch, session: SessionDep) -> WatchOut:
     return WatchOut.of(w)
 
 
-@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)
 def delete_watch(item_id: int, session: SessionDep) -> None:
     session.delete(_find(session, item_id))
     session.commit()

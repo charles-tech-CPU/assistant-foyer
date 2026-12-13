@@ -12,6 +12,8 @@ from app.db import get_session
 from app.deps import get_now
 from app.models import Homework
 
+NOT_FOUND = {404: {"description": "Devoir introuvable"}}
+
 router = APIRouter(prefix="/api/homework", tags=["devoirs"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -67,7 +69,7 @@ def create_homework(body: HomeworkIn, session: SessionDep, now: NowDep) -> Homew
     return HomeworkOut.of(h)
 
 
-@router.put("/{homework_id}")
+@router.put("/{homework_id}", responses=NOT_FOUND)
 def update_homework(homework_id: int, body: HomeworkIn, session: SessionDep) -> HomeworkOut:
     h = _find(session, homework_id)
     h.subject = body.subject.strip()
@@ -77,7 +79,7 @@ def update_homework(homework_id: int, body: HomeworkIn, session: SessionDep) -> 
     return HomeworkOut.of(h)
 
 
-@router.patch("/{homework_id}")
+@router.patch("/{homework_id}", responses=NOT_FOUND)
 def mark_homework(homework_id: int, body: HomeworkPatch, session: SessionDep) -> HomeworkOut:
     h = _find(session, homework_id)
     h.done = body.done
@@ -85,7 +87,7 @@ def mark_homework(homework_id: int, body: HomeworkPatch, session: SessionDep) ->
     return HomeworkOut.of(h)
 
 
-@router.delete("/{homework_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{homework_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)
 def delete_homework(homework_id: int, session: SessionDep) -> None:
     session.delete(_find(session, homework_id))
     session.commit()

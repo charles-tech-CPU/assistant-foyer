@@ -4,8 +4,10 @@
   </div>
 
   <form class="form-row card" @submit.prevent="add">
-    <input v-model="form.title" placeholder="Titre" aria-label="Titre" maxlength="150" required />
-    <select v-model="form.kind" aria-label="Type">
+    <label class="sr-only" for="watch-title">Titre</label>
+    <input id="watch-title" v-model="form.title" placeholder="Titre" maxlength="150" required />
+    <label class="sr-only" for="watch-kind">Type</label>
+    <select id="watch-kind" v-model="form.kind">
       <option value="SERIE">Série</option>
       <option value="FILM">Film</option>
     </select>
