@@ -12,6 +12,14 @@
   <p v-if="error" class="error">{{ error }}</p>
   <p v-else-if="!brief" class="muted">Chargement du brief…</p>
 
+  <section v-if="brief && (brief.intro || writingIntro)" class="card intro" aria-live="polite">
+    <p v-if="brief.intro">{{ brief.intro }}</p>
+    <p v-else class="muted writing">
+      <span class="spinner" aria-hidden="true"></span>
+      L'assistant rédige le résumé du jour… (environ 1 minute)
+    </p>
+  </section>
+
   <div v-if="brief" class="sections">
     <section v-for="s in brief.sections" :key="s.key" class="card">
       <h3><span aria-hidden="true">{{ s.icon }}</span> {{ s.title }}</h3>
@@ -31,6 +39,7 @@ import api, { errorMessage } from '../services/api'
 const brief = ref(null)
 const loading = ref(false)
 const error = ref('')
+const writingIntro = ref(false)
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
@@ -56,6 +65,22 @@ async function run(call) {
   } finally {
     loading.value = false
   }
+  if (brief.value?.aiEnabled && !brief.value.intro) writeIntro()
+}
+
+// Le brief s'affiche tout de suite ; l'intro (modele local, lent) arrive ensuite.
+// Si le modele ne repond pas, le brief reste simplement sans intro.
+async function writeIntro() {
+  if (writingIntro.value) return
+  writingIntro.value = true
+  try {
+    const withIntro = await api.writeIntro()
+    if (brief.value && withIntro.day === brief.value.day) brief.value.intro = withIntro.intro
+  } catch {
+    // brief deja affiche : rien a signaler
+  } finally {
+    writingIntro.value = false
+  }
 }
 
 const regenerate = () => run(api.regenerateBrief)
@@ -64,6 +89,17 @@ onMounted(() => run(api.getBrief))
 </script>
 
 <style scoped>
+.intro {
+  margin-bottom: 14px;
+  font-size: 18px;
+  line-height: 1.5;
+  border-left: 4px solid var(--primary);
+}
+.writing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .sections {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));

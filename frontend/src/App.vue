@@ -5,6 +5,7 @@
       <router-link to="/">Brief du jour</router-link>
       <router-link to="/devoirs">Devoirs</router-link>
       <router-link to="/a-regarder">À regarder</router-link>
+      <router-link to="/discuter">Discuter</router-link>
     </nav>
   </header>
   <main>

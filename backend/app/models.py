@@ -1,4 +1,4 @@
-"""Tables de l'assistant : devoirs, liste a regarder, briefs prepares."""
+"""Tables de l'assistant : devoirs, liste a regarder, briefs prepares, historique du chat."""
 
 from datetime import date, datetime
 
@@ -41,3 +41,18 @@ class Brief(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     generated_at: Mapped[datetime] = mapped_column(DateTime)
     content: Mapped[str] = mapped_column(Text)
+    # Introduction redigee par le modele local ; vide si Ollama n'a pas repondu.
+    # (Mapped[str] + nullable : SQLAlchemy 2.0.36 ne lit pas "str | None" sous Python 3.14.)
+    intro: Mapped[str] = mapped_column(Text, nullable=True)
+
+
+class ChatMessage(Base):
+    """Un message du chat : tout est garde en base, l'ecran n'affiche que ceux du jour."""
+
+    __tablename__ = "chat_message"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    role: Mapped[str] = mapped_column(String(10))  # user ou assistant
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime)

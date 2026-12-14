@@ -25,10 +25,17 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 def today(session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
     """Le brief du jour ; s'il n'a pas encore ete prepare (appli demarree apres l'heure), il l'est maintenant."""
     brief = session.get(Brief, now.date()) or briefs.generate(session, client, settings, now)
-    return briefs.to_dto(brief)
+    return briefs.to_dto(brief, settings)
 
 
 @router.post("/regenerate")
 def regenerate(session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
     """Refait le brief avec les donnees du moment (ex: rendez-vous restants en cours de journee)."""
-    return briefs.to_dto(briefs.generate(session, client, settings, now))
+    return briefs.to_dto(briefs.generate(session, client, settings, now), settings)
+
+
+@router.post("/today/intro")
+def intro(session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
+    """Redige l'intro du brief du jour avec le modele local (environ 1 minute) ; intro vide s'il ne repond pas."""
+    brief = session.get(Brief, now.date()) or briefs.generate(session, client, settings, now)
+    return briefs.to_dto(briefs.add_intro(session, client, settings, brief), settings)

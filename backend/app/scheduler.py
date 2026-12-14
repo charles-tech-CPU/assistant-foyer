@@ -17,7 +17,9 @@ LOG = logging.getLogger(__name__)
 def prepare_brief(settings: Settings) -> None:
     now = datetime.now(settings.zone)
     with new_session() as session, httpx.Client(timeout=settings.http_timeout_seconds) as client:
-        briefs.generate(session, client, settings, now)
+        brief = briefs.generate(session, client, settings, now)
+        # Ici on peut attendre le modele : a 6h le brief est pret, intro comprise.
+        briefs.add_intro(session, client, settings, brief)
     LOG.info("Brief du %s prepare", now.date())
 
 

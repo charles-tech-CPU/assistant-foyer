@@ -111,3 +111,21 @@ input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; accent-color:
 .list li { display: flex; align-items: center; gap: 12px; }
 .list li .grow { flex: 1; min-width: 0; }
 .list li.done .grow { opacity: 0.55; text-decoration: line-through; }
+
+/* Attente du modele local (environ 1 minute) */
+.spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--primary-soft);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+}

@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     # Prenom affiche pour les devoirs (defini sur le serveur, jamais dans le depot public).
     child_name: str = ""
 
+    # Modele de langage local (Ollama) : intro du brief et chat. URL vide = fonctions IA desactivees.
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "gemma3:4b"
+    # Sur le CPU du serveur (~8 tokens/s), une reponse moyenne prend environ 1 minute.
+    ollama_timeout_seconds: float = 180.0
+
     @property
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)

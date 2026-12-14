@@ -6,11 +6,12 @@ autres. Le brief du jour est enregistre (le matin a l'heure prevue, ou a la dema
 import json
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 
 import httpx
 from sqlalchemy.orm import Session
 
+from app import llm
 from app.config import Settings
 from app.models import Brief
 from app.sources import Section
@@ -51,6 +52,7 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
                 lines.append(f"Resultats {label} indisponibles pour le moment.")
         return results_section(lines)
 
+    # TODO etape suivante : resume des mails importants (Gmail, lecture seule) une fois l'OAuth fait.
     return [
         safe("agenda", "Agenda du jour", "📅", lambda: agenda_section(client, settings.calendar_url, now)),
         sport_section(now, settings.sport_weekday_time, settings.sport_weekend_label),
@@ -67,14 +69,52 @@ def generate(session: Session, client: httpx.Client, settings: Settings, now: da
     brief = session.get(Brief, now.date()) or Brief(day=now.date())
     brief.generated_at = now.replace(tzinfo=None)
     brief.content = json.dumps([s.to_dict() for s in sections], ensure_ascii=False)
+    # L'intro (~1 min sur le CPU du serveur) est redigee a part : le brief s'affiche sans l'attendre.
+    brief.intro = None
     session.add(brief)
     session.commit()
     return brief
 
 
-def to_dto(brief: Brief) -> dict:
+def add_intro(session: Session, client: httpx.Client, settings: Settings, brief: Brief) -> Brief:
+    """Fait rediger l'intro par le modele local ; sans reponse, le brief reste tel quel (intro vide)."""
+    brief.intro = llm.write_intro(client, settings, as_text(brief))
+    session.commit()
+    return brief
+
+
+def as_text(brief: Brief) -> str:
+    return llm.brief_as_text(json.loads(brief.content), day_label(brief.day))
+
+
+def to_dto(brief: Brief, settings: Settings) -> dict:
     return {
         "day": brief.day.isoformat(),
         "generatedAt": brief.generated_at.isoformat(timespec="minutes"),
+        "intro": brief.intro,
+        # Le frontend demande l'intro (POST /api/brief/today/intro) si elle manque et que l'IA est configuree.
+        "aiEnabled": llm.enabled(settings),
         "sections": json.loads(brief.content),
     }
+
+
+DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MONTHS = [
+    "janvier",
+    "fevrier",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "aout",
+    "septembre",
+    "octobre",
+    "novembre",
+    "decembre",
+]
+
+
+def day_label(day: date) -> str:
+    """'mardi 19 janvier 2027' (sans dependre de la locale du serveur)."""
+    return f"{DAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]} {day.year}"

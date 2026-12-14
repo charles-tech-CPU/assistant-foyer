@@ -21,6 +21,7 @@ CAM = "http://cam.test"
 FOOT = "http://foot.test"
 TENNIS = "http://tennis.test"
 LOL = "http://lol.test"
+OLLAMA = "http://ollama.test"
 
 
 @pytest.fixture
@@ -35,6 +36,8 @@ def settings() -> Settings:
         football_teams="Lyon,Paris Saint-Germain",
         lol_teams="Karmine Corp",
         child_name="Lea",
+        # IA desactivee par defaut : les tests qui la veulent mettent settings.ollama_url = OLLAMA.
+        ollama_url="",
         _env_file=None,
     )
 

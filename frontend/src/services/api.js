@@ -18,6 +18,12 @@ export default {
   // Brief du jour (prepare le matin) et nouveau brief a la demande
   getBrief: () => client.get('/brief/today').then(data),
   regenerateBrief: () => client.post('/brief/regenerate').then(data),
+  // Intro redigee par le modele local : environ 1 minute sur le serveur
+  writeIntro: () => client.post('/brief/today/intro').then(data),
+
+  // Chat : messages du jour, et une question (reponse en ~1 minute)
+  getChat: () => client.get('/chat').then(data),
+  ask: message => client.post('/chat', { message }).then(data),
 
   // Devoirs : { subject, description, dueDate }
   getHomework: (includePast = false) => client.get('/homework', { params: { includePast } }).then(data),

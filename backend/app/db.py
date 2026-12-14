@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -29,7 +29,16 @@ def init_engine(url: str) -> Engine:
     from app import models  # noqa: F401  (enregistre les tables)
 
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
     return _engine
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """create_all ne modifie pas une table existante : ajoute les colonnes apparues depuis."""
+    columns = {c["name"] for c in inspect(engine).get_columns("brief")}
+    if "intro" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE brief ADD COLUMN intro TEXT"))
 
 
 def new_session() -> Session:

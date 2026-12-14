@@ -15,7 +15,14 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 
 Chaque section est construite indépendamment : si une appli ne répond pas, sa section l'indique et le reste du brief est quand même préparé. Le brief est préparé chaque matin à `BRIEF_TIME` (05:45 par défaut) ; le bouton **Actualiser** en refait un avec les données du moment.
 
-À venir : résumé des mails importants (Gmail, lecture seule), puis un petit modèle de langage local (Ollama) pour rédiger le brief et répondre dans un chat.
+## IA locale (Ollama, gemma3:4b)
+
+Les sections ci-dessus restent **100 % basées sur des règles**. Le modèle local ne sert qu'à deux choses :
+
+- **Intro du brief** : 2-3 phrases rédigées à partir des sections déjà assemblées. Préparée avec le brief de 05:45 ; après **Actualiser** (ou si le brief est fait plus tard), le brief s'affiche tout de suite et l'intro arrive ensuite (`POST /api/brief/today/intro`, environ 1 minute sur le CPU du serveur). Si Ollama ne répond pas, le brief s'affiche sans intro.
+- **Chat** (page **Discuter**) : questions en texte, le brief du jour sert de contexte (le modèle n'appelle pas les autres applis). Tous les messages sont gardés en base (table `chat_message`), mais l'écran et le modèle ne voient que ceux du jour : le chat repart à zéro chaque matin. Une question sans réponse du modèle n'est pas enregistrée.
+
+À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Lancer en local
 
@@ -47,9 +54,49 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
 | `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies (noms exacts des applis) |
 | `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs, à définir sur le serveur |
+| `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
+| `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
+| `OLLAMA_TIMEOUT_SECONDS` | `180` | au-delà, pas d'intro / le chat répond « indisponible » |
 
 ## Déploiement
 
 - Backend : `backend/Dockerfile` (port 8088, volume `/data` pour la base).
 - Frontend : `frontend/Dockerfile` (nginx, port 80).
 - Accès **uniquement via Tailscale** (HTTPS) : backend 8388, frontend 8289 (8189 côté HTTP, 8188 étant pris par lolmanager-frontend), pas de port HTTP publié sur le réseau local.
+
+### Service Ollama (docker-compose partagé)
+
+À ajouter au `docker-compose.yml` du serveur. Ollama n'a **pas de port publié** : seul le backend l'appelle, par le réseau Docker interne.
+
+```yaml
+  assistant-ollama:
+    image: ollama/ollama:latest
+    container_name: assistant-ollama
+    restart: unless-stopped
+    volumes:
+      - assistant-ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m        # garde le modele en memoire entre deux questions
+    mem_limit: 6g
+
+  assistant-foyer-backend:
+    # ... (existant)
+    depends_on:
+      - assistant-ollama
+    environment:
+      OLLAMA_URL: http://assistant-ollama:11434
+      OLLAMA_MODEL: gemma3:4b
+
+volumes:
+  assistant-ollama:
+```
+
+Puis, une seule fois, télécharger le modèle dans le nouveau volume (le volume de test `ollama-test` n'est pas réutilisé) :
+
+```bash
+docker compose up -d assistant-ollama
+docker exec assistant-ollama ollama pull gemma3:4b
+docker exec assistant-ollama ollama list      # verifier
+```
+
+La table `chat_message` et la colonne `brief.intro` sont créées automatiquement au démarrage du backend sur une base existante.
