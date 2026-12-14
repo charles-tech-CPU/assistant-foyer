@@ -76,6 +76,8 @@ def mock_sources(mock_http):
                 "team2Name": "Lyon",
                 "competitionName": "Ligue 1",
             },
+            # Match pas encore programme : foot-results renvoie date=null.
+            {"id": 12, "date": None, "time": None, "status": "SCHEDULED", "team1Name": "Lyon", "team2Name": "Metz"},
         ]
     )
     mock_http.get(f"{FOOT}/api/matches", params={"teamId": "2"}).respond(

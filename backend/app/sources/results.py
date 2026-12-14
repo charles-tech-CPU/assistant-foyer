@@ -43,15 +43,20 @@ def team_lines(client: httpx.Client, sport: TeamSport, followed: list[str], toda
     return lines
 
 
+def _dated(matches: list[dict]) -> list[dict]:
+    """Ecarte les matchs sans date (pas encore programmes : foot-results renvoie alors date=null)."""
+    return [m for m in matches if m.get("date")]
+
+
 def _recent(matches: list[dict], today: date) -> list[dict]:
     since = (today - timedelta(days=2)).isoformat()
-    played = [m for m in matches if m.get("status") == COMPLETED and since <= m["date"] < today.isoformat()]
+    played = [m for m in _dated(matches) if m.get("status") == COMPLETED and since <= m["date"] < today.isoformat()]
     return sorted(played, key=lambda m: (m["date"], m.get("time") or ""))[-1:]
 
 
 def _upcoming(matches: list[dict], today: date) -> list[dict]:
     until = (today + timedelta(days=1)).isoformat()
-    coming = [m for m in matches if m.get("status") != COMPLETED and today.isoformat() <= m["date"] <= until]
+    coming = [m for m in _dated(matches) if m.get("status") != COMPLETED and today.isoformat() <= m["date"] <= until]
     return sorted(coming, key=lambda m: (m["date"], m.get("time") or ""))[:1]
 
 
