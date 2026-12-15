@@ -20,6 +20,8 @@
     </p>
   </section>
 
+  <SurpriseCard />
+
   <div v-if="brief" class="sections">
     <section v-for="s in brief.sections" :key="s.key" class="card">
       <h3><span aria-hidden="true">{{ s.icon }}</span> {{ s.title }}</h3>
@@ -34,6 +36,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import SurpriseCard from '../components/SurpriseCard.vue'
 import api, { errorMessage } from '../services/api'
 
 const brief = ref(null)

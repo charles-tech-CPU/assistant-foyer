@@ -1,8 +1,8 @@
 <template>
   <component :is="to ? 'router-link' : 'div'" :to="to" class="poster-card">
     <div class="poster">
-      <img v-if="posterUrl" :src="posterUrl" :alt="`Affiche : ${name}`" loading="lazy" />
-      <span v-else class="placeholder" aria-hidden="true">{{ kind === 'JEU' ? '🎮' : '🎬' }}</span>
+      <img v-if="posterUrl" :src="posterUrl" :alt="`${kind === 'LIVRE' ? 'Couverture' : 'Affiche'} : ${name}`" loading="lazy" />
+      <span v-else class="placeholder" aria-hidden="true">{{ PLACEHOLDERS[kind] ?? '🎬' }}</span>
     </div>
     <div class="info">
       <strong>{{ name }}</strong>
@@ -16,6 +16,8 @@
 import { computed } from 'vue'
 
 defineOptions({ inheritAttrs: false })
+
+const PLACEHOLDERS = { JEU: '🎮', LIVRE: '📖' }
 
 const props = defineProps({
   name: { type: String, required: true },

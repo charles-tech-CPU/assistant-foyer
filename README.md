@@ -100,6 +100,28 @@ Onglet **Apprendre** : des leçons avec exercice corrigé, une progression par n
 | Fon | Débutant (salutations) ; suivants à venir | choix multiples seulement ; contenu issu d'une recherche web, **à vérifier** par une locutrice native |
 | Word, Excel, PowerPoint | Débutant, Intermédiaire, Avancé, Expert | quiz à choix multiples avec explication (version française de Microsoft 365) |
 
+## Livres
+
+Onglet **Livres** : liste de lecture par personne (à lire / en cours / lu, note sur 10), comme les films mais
+simplifiée. La recherche passe par [Open Library](https://openlibrary.org/developers/api) (gratuite, sans clé) ;
+un livre ajouté à la main (titre, auteur) reçoit la couverture du premier résultat Open Library qui en a une,
+sinon on peut donner l'adresse d'une image ou s'en passer. Un livre est partagé : chacun a son statut et sa note.
+
+## Surprise-moi
+
+Carte en haut du brief : une idée au hasard pour le week-end, parmi une recette de recettes-frigo (recettes perso
+et favoris, `RECIPES_URL`), un film ou une série « à voir » de quelqu'un du foyer, ou une activité simple (liste
+dans `app/surprise.py`). « Une autre idée » relance ; « C'est parti ! » retient l'idée, qui n'est plus proposée
+pendant 30 jours (recettes-frigo ne garde pas ce qui a été cuisiné).
+
+## Progrès de la semaine
+
+Page **Progrès** : résumé de la semaine (lundi → dimanche) de l'enfant (`CHILD_NAME`, retrouvé dans les personnes
+de calendrier-foyer), avec navigation semaine par semaine : devoirs à rendre dans la semaine (faits, pas faits,
+à faire) et quiz Pokémon (parties, points par mode, meilleure partie, écart avec la semaine d'avant). Chaque
+rubrique est une fonction de `SOURCES` dans `app/progress.py` : y ajouter une fonction suffit pour afficher
+plus tard les progrès du module Apprendre.
+
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Lancer en local
@@ -128,11 +150,12 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `TIMEZONE` | `Europe/Paris` | fuseau du foyer |
 | `CORS_ALLOWED_ORIGINS` | dev 5181 + `https://serveur-foyer.tail0af124.ts.net:8289` | origines du frontend |
 | `CALENDAR_URL`, `CAMERA_URL`, `FOOTBALL_URL`, `TENNIS_URL`, `LOL_URL` | `http://localhost:808x` | API des autres applis (en prod : adresses du réseau Docker) |
+| `RECIPES_URL`, `RECIPES_APP_URL` | `http://localhost:8085`, `https://serveur-foyer.tail0af124.ts.net:8287` | API de recettes-frigo (Surprise-moi) et adresse de l'appli (liens vers les recettes) |
 | `BUDGET_URL` | (vide) | API de budget-foyer (ex. `http://localhost:8083`) ; vide = pas de section Budget dans le brief |
 | `BRIEF_TIME` | `05:45` | heure de préparation du brief |
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
 | `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies (noms exacts des applis) |
-| `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs, à définir sur le serveur |
+| `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs et enfant de la page Progrès, à définir sur le serveur |
 | `TMDB_API_KEY` | (vide) | clé API TMDB (v3) ou jeton de lecture (v4) ; vide = recherche films/séries désactivée |
 | `TMDB_LANGUAGE`, `TMDB_REGION` | `fr-FR`, `FR` | langue des fiches, pays des plateformes |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | (vide) | application Spotify (developer.spotify.com/dashboard) pour la recherche musicale du chat (client credentials) ; vide = recherche musicale désactivée |
@@ -189,4 +212,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.

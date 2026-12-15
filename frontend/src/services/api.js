@@ -68,7 +68,19 @@ export default {
   getLesson: (subject, lesson, person) =>
     client.get(`/learning/subjects/${subject}/lessons/${lesson}`, { params: { person } }).then(data),
   answerLesson: (subject, lesson, person, answers) =>
-    client.post(`/learning/subjects/${subject}/lessons/${lesson}/answers`, { person, answers }).then(data)
+    client.post(`/learning/subjects/${subject}/lessons/${lesson}/answers`, { person, answers }).then(data),
+
+  getBooks: (person, status) => client.get('/books', { params: { person, status } }).then(data),
+  searchBooks: q => client.get('/books/search', { params: { q } }).then(data),
+  addBook: book => client.post('/books', book).then(data),
+  setBookStatus: (id, person, status, rating) => client.put(`/books/${id}/status`, { person, status, rating }).then(data),
+  editBook: (id, book) => client.patch(`/books/${id}`, book).then(data),
+  removeBook: (id, person) => client.delete(`/books/${id}`, { params: { person } }),
+
+  getSurprise: exclude => client.get('/surprise', { params: { exclude } }).then(data),
+  pickSurprise: (key, label) => client.post('/surprise/picks', { key, label }),
+
+  getWeeklyProgress: week => client.get('/progress/weekly', { params: { week } }).then(data)
 }
 
 /** Message d'erreur lisible a partir d'une erreur axios. */

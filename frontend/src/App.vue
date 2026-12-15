@@ -5,9 +5,11 @@
       <router-link to="/">Brief du jour</router-link>
       <router-link to="/devoirs">Devoirs</router-link>
       <router-link to="/a-regarder">Films, séries, jeux</router-link>
+      <router-link to="/livres">Livres</router-link>
       <router-link to="/discuter">Discuter</router-link>
       <router-link to="/pokemon">Pokémon</router-link>
       <router-link to="/apprendre">Apprendre</router-link>
+      <router-link to="/progres">Progrès</router-link>
     </nav>
   </header>
   <main>

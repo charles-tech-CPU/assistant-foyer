@@ -1,0 +1,137 @@
+"""
+Resume hebdomadaire des progres de l'enfant (CHILD_NAME, retrouve dans les personnes de calendrier-foyer) :
+devoirs de la semaine et quiz Pokemon. Chaque rubrique est une fonction de SOURCES : pour ajouter les
+progres du module Apprendre, il suffira d'y ajouter une fonction.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.brief import DAYS, MONTHS
+from app.models import Homework, QuizRound
+from app.pokemon.quiz import MODES
+
+
+@dataclass(frozen=True)
+class Week:
+    start: date  # lundi
+    end: date  # dimanche
+
+    @classmethod
+    def of(cls, day: date) -> "Week":
+        start = day - timedelta(days=day.weekday())
+        return cls(start, start + timedelta(days=6))
+
+    @property
+    def label(self) -> str:
+        if self.start.month == self.end.month:
+            return f"Semaine du {self.start.day} au {self.end.day} {MONTHS[self.end.month - 1]} {self.end.year}"
+        return (
+            f"Semaine du {self.start.day} {MONTHS[self.start.month - 1]} "
+            f"au {self.end.day} {MONTHS[self.end.month - 1]} {self.end.year}"
+        )
+
+    def bounds(self) -> tuple[datetime, datetime]:
+        """De lundi 00:00 (inclus) a lundi suivant 00:00 (exclu)."""
+        return datetime.combine(self.start, time()), datetime.combine(self.end + timedelta(days=1), time())
+
+    def previous(self) -> "Week":
+        return Week.of(self.start - timedelta(days=7))
+
+
+def _day(d: date) -> str:
+    return f"{DAYS[d.weekday()]} {d.day}"
+
+
+def homework(session: Session, person: int, week: Week, today: date) -> dict:
+    """Devoirs a rendre dans la semaine : faits, pas faits (en retard si la date est passee)."""
+    rows = session.scalars(
+        select(Homework)
+        .where(Homework.due_date >= week.start, Homework.due_date <= week.end)
+        .order_by(Homework.due_date, Homework.id)
+    ).all()
+    done = [h for h in rows if h.done]
+    lines = []
+    for h in rows:
+        if h.done:
+            state = "✓"
+        elif h.due_date < today:
+            state = "✗ pas fait —"
+        else:
+            state = "… à faire —"
+        lines.append(f"{state} {h.subject} : {h.description} ({_day(h.due_date)})")
+    summary = f"{len(done)} devoir{'s' if len(done) > 1 else ''} fait{'s' if len(done) > 1 else ''} sur {len(rows)}"
+    return {
+        "key": "homework",
+        "title": "Devoirs",
+        "icon": "📚",
+        "summary": summary if rows else "Aucun devoir à rendre cette semaine.",
+        "stats": {"done": len(done), "total": len(rows)},
+        "lines": lines,
+    }
+
+
+def _rounds(session: Session, person: int, week: Week) -> list[QuizRound]:
+    start, end = week.bounds()
+    return list(
+        session.scalars(
+            select(QuizRound).where(
+                QuizRound.person_id == person,
+                QuizRound.finished.is_(True),
+                QuizRound.finished_at >= start,
+                QuizRound.finished_at < end,
+            )
+        ).all()
+    )
+
+
+def pokemon(session: Session, person: int, week: Week, today: date) -> dict:
+    """Parties de quiz Pokemon terminees dans la semaine : points par mode, record, comparaison."""
+    rounds = _rounds(session, person, week)
+    points = sum(r.points for r in rounds)
+    previous = sum(r.points for r in _rounds(session, person, week.previous()))
+    lines = []
+    for key, mode in MODES.items():
+        played = [r for r in rounds if r.mode == key]
+        if played:
+            total = sum(r.points for r in played)
+            best = max(r.points for r in played)
+            lines.append(
+                f"{mode['label']} : {len(played)} partie{'s' if len(played) > 1 else ''}, "
+                f"{total} point{'s' if total > 1 else ''} (meilleure partie : {best})"
+            )
+    if not rounds:
+        summary = "Pas de quiz Pokémon cette semaine."
+    else:
+        summary = f"{len(rounds)} partie{'s' if len(rounds) > 1 else ''}, {points} point{'s' if points > 1 else ''}"
+        if previous or points:
+            diff = points - previous
+            summary += f" ({'+' if diff >= 0 else ''}{diff} par rapport à la semaine d'avant)"
+    return {
+        "key": "pokemon",
+        "title": "Quiz Pokémon",
+        "icon": "⚡",
+        "summary": summary,
+        "stats": {"played": len(rounds), "points": points, "previousPoints": previous},
+        "lines": lines,
+    }
+
+
+# Rubriques du resume, dans l'ordre d'affichage : (session, personne, semaine, aujourd'hui) -> rubrique.
+SOURCES: list[Callable[[Session, int, Week, date], dict]] = [homework, pokemon]
+
+
+def weekly(session: Session, person: dict, day: date, today: date) -> dict:
+    week = Week.of(day)
+    return {
+        "person": person,
+        "weekStart": week.start.isoformat(),
+        "weekEnd": week.end.isoformat(),
+        "label": week.label,
+        "current": week == Week.of(today),
+        "sections": [source(session, person["id"], week, today) for source in SOURCES],
+    }

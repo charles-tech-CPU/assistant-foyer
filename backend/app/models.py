@@ -181,3 +181,47 @@ class LearningProgress(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     passed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Book(Base):
+    """
+    Un livre du foyer, partage par tous ; couverture trouvee sur Open Library a l'ajout si possible
+    (ol_key = cle de l'oeuvre, ex. /works/OL45804W), sinon saisie a la main ou absente.
+    """
+
+    __tablename__ = "book"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    author: Mapped[str] = mapped_column(String(200), nullable=True)
+    cover_url: Mapped[str] = mapped_column(String(500), nullable=True)
+    ol_key: Mapped[str] = mapped_column(String(40), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class PersonBook(Base):
+    """Le statut d'une personne du foyer pour un livre : A_LIRE, EN_COURS ou LU, note sur 10."""
+
+    __tablename__ = "person_book"
+    __table_args__ = (UniqueConstraint("person_id", "book_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer, index=True)
+    book_id: Mapped[int] = mapped_column(ForeignKey("book.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10))
+    rating: Mapped[int] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SurprisePick(Base):
+    """
+    Idee "Surprise-moi" retenue (bouton "C'est parti !") : recettes-frigo ne garde pas ce qui a ete
+    cuisine, alors une recette retenue n'est plus proposee pendant quelques semaines.
+    """
+
+    __tablename__ = "surprise_pick"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(60), index=True)  # ex. recette:perso:3, titre:12, activite:4
+    label: Mapped[str] = mapped_column(String(300))
+    picked_at: Mapped[datetime] = mapped_column(DateTime)

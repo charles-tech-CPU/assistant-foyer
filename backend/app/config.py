@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     football_url: str = "http://localhost:8081"
     tennis_url: str = "http://localhost:8082"
     lol_url: str = "http://localhost:8080"
+    # recettes-frigo : API (recettes perso et favoris pour "Surprise-moi") et adresse de l'appli (liens).
+    recipes_url: str = "http://localhost:8085"
+    recipes_app_url: str = "https://serveur-foyer.tail0af124.ts.net:8287"
+    # Open Library (livres : recherche et couvertures), gratuite et sans cle.
+    openlibrary_url: str = "https://openlibrary.org"
     # budget-foyer (objectifs d'epargne voyage, alertes) ; vide = pas de section Budget dans le brief.
     budget_url: str = ""
     http_timeout_seconds: float = 10.0
