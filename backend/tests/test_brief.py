@@ -7,7 +7,7 @@ from app.config import Settings
 from app.db import new_session
 from app.models import Brief, PersonTitle, Title
 from app.scheduler import prepare_brief, start_scheduler
-from app.sources.birthdays import birthday_lines, next_birthday
+from app.sources.birthdays import birthday_lines, name_in_title, next_birthday
 from app.sources.camera import _duration
 from app.sources.sport import sport_section
 from tests.conftest import CAL, CAM, FOOT, LOL, NOW, PARIS, TENNIS
@@ -308,3 +308,69 @@ def test_section_anniversaires_dans_le_brief(client, mock_http):
     brief = client.post("/api/brief/regenerate").json()
     assert "birthdays" not in [s["key"] for s in brief["sections"]]
     assert section(brief, "agenda")["error"]
+
+
+def occurrence(event_id, title, day, **extra):
+    return {"eventId": event_id, "title": title, "date": day, "allDay": True, "recurring": True, **extra}
+
+
+def test_anniversaires_du_calendrier():
+    today = NOW.date()  # mardi 19 janvier 2027
+    persons = [
+        {"id": 1, "firstName": "Sèlomè", "birthDate": "1990-01-24"},
+        {"id": 2, "firstName": "Lea", "birthDate": "2012-06-01"},
+    ]
+    events = [
+        occurrence(10, "Anniversaire Michel", "2027-01-19"),
+        occurrence(11, "anniversaire de Mamie (80 ans)", "2027-01-22"),
+        occurrence(12, "ANNIVERSAIRE d'Anne", "2027-01-20"),
+        occurrence(13, "Anniversaire de mariage", "2027-01-21"),  # pas de nom propre : le titre tel quel
+        occurrence(14, "Fête d'anniversaire", "2027-01-23"),  # mot-cle au milieu : le titre tel quel
+        occurrence(15, "Rendez-vous dentiste", "2027-01-20"),  # pas un anniversaire
+        # Genere par calendrier-foyer pour une personne du foyer (sans eventId) : deja annonce avec l'age.
+        occurrence(None, "Anniversaire de Sèlomè (37 ans)", "2027-01-24"),
+        # Saisi a la main pour une personne du foyer : pas de doublon (accents et casse ignores).
+        occurrence(16, "Anniversaire selome", "2027-01-24"),
+        occurrence(17, "Anniversaire Lea", "2027-01-25"),  # foyer, meme a une autre date
+        # Sur deux jours, ou saisi deux fois : une seule ligne, a la premiere date.
+        occurrence(18, "Anniversaire Paul", "2027-01-25"),
+        occurrence(18, "Anniversaire Paul", "2027-01-26"),
+        occurrence(19, "anniversaire paul", "2027-01-26"),
+        occurrence(20, "Anniversaire Hors fenetre", "2027-01-27"),  # dans 8 jours
+    ]
+    assert birthday_lines(persons, today, events) == [
+        "C'est l'anniversaire de Michel aujourd'hui !",
+        "L'anniversaire d'Anne approche (demain).",
+        "« Anniversaire de mariage » approche (dans 2 jours).",
+        "L'anniversaire de Mamie approche (dans 3 jours).",
+        "« Fête d'anniversaire » approche (dans 4 jours).",
+        "L'anniversaire de Sèlomè approche (dans 5 jours, 37 ans).",
+        "L'anniversaire de Paul approche (dans 6 jours).",
+    ]
+    assert name_in_title("Anniversaire Jean-Pierre !") == "Jean-Pierre"
+    assert name_in_title("anniversaire de jean-pierre") == "Jean-Pierre"
+    assert name_in_title("Anniversaire de la boîte") is None
+    assert name_in_title("Anniversaire de l'association des parents") is None
+    assert name_in_title("Anniversaire") is None
+    assert birthday_lines([], today, [occurrence(30, "Anniversaire", "2027-01-19")]) == ["Aujourd'hui : Anniversaire."]
+
+
+def test_anniversaires_du_calendrier_dans_le_brief(client, mock_http):
+    mock_sources(mock_http)
+
+    def events(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        if params["from"] == params["to"]:  # agenda du jour
+            return httpx.Response(200, json=[])
+        assert (params["from"], params["to"]) == ("2027-01-19", "2027-01-26")  # les 7 prochains jours
+        return httpx.Response(200, json=[occurrence(10, "Anniversaire Michel", "2027-01-22")])
+
+    mock_http.get(f"{CAL}/api/events").mock(side_effect=events)
+    brief = client.post("/api/brief/regenerate").json()
+    assert section(brief, "birthdays")["lines"] == ["L'anniversaire de Michel approche (dans 3 jours)."]
+
+    # Evenements en panne : les anniversaires du foyer restent annonces.
+    mock_http.get(f"{CAL}/api/persons").respond(json=[{"id": 2, "firstName": "Lea", "birthDate": "2012-01-19"}])
+    mock_http.get(f"{CAL}/api/events").respond(500)
+    brief = client.post("/api/brief/regenerate").json()
+    assert section(brief, "birthdays")["lines"] == ["C'est l'anniversaire de Lea aujourd'hui : 15 ans !"]
