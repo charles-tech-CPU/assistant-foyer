@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Maison et bulle de dialogue : meme dessin que la tuile Assistant du portail (portail-foyer, TileIcon.vue) -->
+  <rect width="64" height="64" rx="14" fill="#1a2330"/>
+  <g transform="translate(32 33) scale(0.92) translate(-34 -31)">
+    <path d="M6 30 L26 12 L46 30" fill="none" stroke="#fbcfe8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M11 27 V54 H41 V27 L26 14 Z" fill="#fdf2f8"/>
+    <rect x="21" y="40" width="10" height="14" rx="2" fill="#db2777"/>
+    <path d="M36 8 H58 A4 4 0 0 1 62 12 V26 A4 4 0 0 1 58 30 H48 L41 36 V30 H36 A4 4 0 0 1 32 26 V12 A4 4 0 0 1 36 8 Z" fill="#f472b6"/>
+    <circle cx="40" cy="19" r="2.2" fill="#ffffff"/>
+    <circle cx="47" cy="19" r="2.2" fill="#ffffff"/>
+    <circle cx="54" cy="19" r="2.2" fill="#ffffff"/>
+  </g>
+</svg>
