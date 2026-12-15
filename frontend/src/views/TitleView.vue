@@ -37,7 +37,28 @@
           <button type="button" class="link-btn" :disabled="busy" @click="refreshNow">↻ Rafraîchir</button>
         </p>
 
-        <div class="status" role="group" aria-label="Mon statut">
+        <!-- Series : l'etat se calcule a partir des episodes ; seul l'abandon se choisit. -->
+        <div v-if="title.kind === 'SERIE'" class="status" role="group" aria-label="Ma série">
+          <template v-if="title.status">
+            <p class="state">
+              <span class="badge">{{ title.abandoned ? 'Abandonnée' : statusLabel('SERIE', title.status) }}</span>
+              <span class="muted small">
+                {{ title.abandoned ? `Sinon : ${statusLabel('SERIE', title.status).toLowerCase()}.` : SERIES_STATE_HELP[title.status] }}
+              </span>
+            </p>
+            <button v-if="['A_VOIR', 'EN_COURS'].includes(title.status)" type="button" class="secondary" :disabled="busy" @click="setStatus('VU')">
+              Tout marquer vu
+            </button>
+            <button v-if="title.abandoned" type="button" :disabled="busy" @click="setAbandoned(false)">Reprendre</button>
+            <button v-else type="button" class="secondary" :disabled="busy" @click="setAbandoned(true)">Abandonner</button>
+            <button type="button" class="danger" :disabled="busy" @click="setStatus(null)">Retirer de ma liste</button>
+          </template>
+          <template v-else>
+            <button type="button" :disabled="busy" @click="setStatus('A_VOIR')">{{ wishLabel('SERIE') }}</button>
+            <button type="button" class="secondary" :disabled="busy" @click="setStatus('VU')">Déjà tout vu</button>
+          </template>
+        </div>
+        <div v-else class="status" role="group" aria-label="Mon statut">
           <button
             v-for="s in ['A_VOIR', 'EN_COURS', 'VU']"
             :key="s"
@@ -54,14 +75,6 @@
           </button>
         </div>
       </div>
-    </section>
-
-    <section v-if="title.kind === 'SERIE' && title.archived" class="card archive">
-      <p v-if="title.status === 'VU'">Série terminée : entièrement vue, plus aucun épisode à venir.</p>
-      <p v-else>Série abandonnée.</p>
-      <button v-if="title.status !== 'VU'" type="button" :disabled="busy" @click="saveReview({ archived: false })">
-        Reprendre
-      </button>
     </section>
 
     <section v-if="title.overview" class="card">
@@ -105,10 +118,6 @@
         <label v-if="title.kind !== 'SERIE'" class="check">
           <input v-model="review.archived" type="checkbox" />
           Archivé
-        </label>
-        <label v-else-if="title.status !== 'VU'" class="check">
-          <input v-model="review.archived" type="checkbox" />
-          Abandonnée
         </label>
         <button type="submit" :disabled="busy">Enregistrer</button>
       </form>
@@ -160,7 +169,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PosterCard from '../components/PosterCard.vue'
-import { loadPersons, personId, statusLabel, wishLabel } from '../media'
+import { loadPersons, personId, SERIES_STATE_HELP, statusLabel, wishLabel } from '../media'
 import api, { errorMessage } from '../services/api'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -174,7 +183,8 @@ const backLink = computed(() => {
   const kind = title.value?.kind ?? 'SERIE'
   const t = title.value
   let statut = t?.status ?? 'A_VOIR'
-  if (t?.archived) statut = kind === 'SERIE' && t.status !== 'VU' ? 'ABANDONNEES' : 'ARCHIVES'
+  if (t?.abandoned) statut = 'ABANDONNEES'
+  else if (t?.archived) statut = 'ARCHIVES'
   return { path: '/a-regarder', query: { type: kind, statut } }
 })
 
@@ -227,6 +237,8 @@ const load = () => act(() => api.getTitle(props.id, personId.value), 'Impossible
 const refreshNow = () =>
   act(() => api.refreshTitle(props.id, personId.value), 'Mise à jour impossible pour le moment.')
 const setStatus = s => act(() => api.setStatus(props.id, personId.value, s), 'Impossible de changer le statut.')
+const setAbandoned = abandoned =>
+  act(() => api.setAbandoned(props.id, personId.value, abandoned), 'Impossible de changer cette série.')
 const setEpisodes = (season, episode, seen) =>
   act(() => api.setEpisodes(props.id, personId.value, season, episode, seen), 'Impossible de cocher cet épisode.')
 const saveReview = changes =>
@@ -312,18 +324,12 @@ h3 {
   flex-wrap: wrap;
   margin-top: 12px;
 }
-.archive {
+.state {
+  flex-basis: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: var(--warning-bg);
-  border-color: var(--warning-border);
-}
-.archive p {
-  margin: 0;
-  font-weight: 600;
+  gap: 10px;
+  margin: 0 0 4px;
 }
 .small {
   font-size: 14px;

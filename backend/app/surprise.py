@@ -85,7 +85,12 @@ def _to_watch(session: Session) -> list[dict]:
     rows = session.execute(
         select(Title, PersonTitle.person_id)
         .join(PersonTitle, PersonTitle.title_id == Title.id)
-        .where(PersonTitle.status == "A_VOIR", PersonTitle.archived.is_(False), Title.kind.in_(("FILM", "SERIE")))
+        .where(
+            PersonTitle.status == "A_VOIR",
+            PersonTitle.archived.is_(False),
+            PersonTitle.abandoned.is_(False),
+            Title.kind.in_(("FILM", "SERIE")),
+        )
         .order_by(Title.id)
     ).all()
     ideas: dict[int, dict] = {}

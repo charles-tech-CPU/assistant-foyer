@@ -45,6 +45,8 @@ def _add_missing_columns(engine: Engine) -> None:
     if "family" not in {c["name"] for c in inspect(engine).get_columns("discover_swipe")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE discover_swipe ADD COLUMN family VARCHAR(100)"))
+    if "abandoned" not in {c["name"] for c in inspect(engine).get_columns("person_title")}:
+        _migrate_series_states(engine)
     # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.
     if inspect(engine).has_table("film_swipe"):
         with engine.begin() as conn:
@@ -55,6 +57,20 @@ def _add_missing_columns(engine: Engine) -> None:
                 )
             )
             conn.execute(text("DROP TABLE film_swipe"))
+
+
+def _migrate_series_states(engine: Engine) -> None:
+    """
+    Une seule fois (a l'ajout de la colonne "abandoned") : les series etaient "archivees" pour deux raisons.
+    Vue et archivee = terminee (statut TERMINE) ; archivee sans etre vue = abandonnee (drapeau "abandoned").
+    "archived" ne sert plus aux series ; leur etat est ensuite recalcule au demarrage (library.reclassify_all).
+    """
+    series = "AND title_id IN (SELECT id FROM title WHERE kind = 'SERIE')"
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE person_title ADD COLUMN abandoned BOOLEAN NOT NULL DEFAULT 0"))
+        conn.execute(text(f"UPDATE person_title SET abandoned = 1 WHERE archived = 1 AND status != 'VU' {series}"))
+        conn.execute(text(f"UPDATE person_title SET status = 'TERMINE' WHERE archived = 1 AND status = 'VU' {series}"))
+        conn.execute(text(f"UPDATE person_title SET archived = 0 WHERE 1 = 1 {series}"))
 
 
 def new_session() -> Session:

@@ -165,7 +165,7 @@ def answer(
         library.set_status(session, person, title, SEEN_STATUS.get(kind, "VU"), now)
     elif later:
         title = library.ensure_title(session, client, settings, kind, source_of(kind), external_id, now)
-        library.set_status(session, person, title, "A_VOIR", now)
+        library.wish(session, person, title, now)
     session.commit()
 
 

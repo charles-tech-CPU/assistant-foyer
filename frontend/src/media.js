@@ -32,7 +32,7 @@ export const KINDS = [
 
 const STATUS_LABELS = {
   FILM: { A_VOIR: 'À voir', EN_COURS: 'En cours', VU: 'Vu' },
-  SERIE: { A_VOIR: 'À voir', EN_COURS: 'En cours', VU: 'Vue' },
+  SERIE: { A_VOIR: 'À voir', EN_COURS: 'En cours', VU: 'Vue', TERMINE: 'Terminée' },
   JEU: { A_VOIR: 'À jouer', EN_COURS: 'En cours', VU: 'Terminé' }
 }
 
@@ -41,15 +41,25 @@ export function statusLabel(kind, status) {
 }
 
 /**
- * Onglets de statut d'un type : a voir, en cours, vu, puis les archives. Pour les series, les archives sont
- * les series terminees (vues ET finies : plus aucun episode a venir) et, a part, les series abandonnees.
+ * Onglets de statut d'un type. Series : a voir, en cours, vue (tout vu, suite annoncee), terminee (tout vu,
+ * rien d'annonce) : ces quatre etats sont calcules par le serveur ; puis abandonnees, le seul choisi a la main.
+ * Films et jeux : a voir, en cours, vu, archives.
  */
 export function statusTabs(kind) {
-  const tabs = ['A_VOIR', 'EN_COURS', 'VU'].map(value => ({ value, label: statusLabel(kind, value) }))
   if (kind === 'SERIE') {
-    return [...tabs, { value: 'ARCHIVES', label: 'Terminées' }, { value: 'ABANDONNEES', label: 'Abandonnées' }]
+    return [...['A_VOIR', 'EN_COURS', 'VU', 'TERMINE'].map(value => ({ value, label: statusLabel(kind, value) })),
+      { value: 'ABANDONNEES', label: 'Abandonnées' }]
   }
+  const tabs = ['A_VOIR', 'EN_COURS', 'VU'].map(value => ({ value, label: statusLabel(kind, value) }))
   return [...tabs, { value: 'ARCHIVES', label: 'Archivés' }]
+}
+
+/** Ce que veut dire l'etat calcule d'une serie. */
+export const SERIES_STATE_HELP = {
+  A_VOIR: 'Aucun épisode vu.',
+  EN_COURS: 'Des épisodes déjà sortis restent à voir.',
+  VU: 'À jour : tous les épisodes sortis sont vus, la suite est annoncée.',
+  TERMINE: 'Tous les épisodes sont vus et aucun nouvel épisode n’est annoncé.'
 }
 
 /** Libelle du bouton d'ajout "a voir" selon le type. */
@@ -61,7 +71,7 @@ export function wishLabel(kind) {
 export const DISCOVER_TEXT = {
   FILM: {
     question: 'Quels films as-tu déjà vus ?',
-    yes: 'Vu', no: 'Pas vu',
+    yes: 'Vu', no: 'Pas vu', later: 'À voir',
     item: ['film', 'films'], reviewed: ['passé', 'passés'], done: ['vu', 'vus'],
     empty: 'Plus de film à proposer pour l’instant. Bravo !',
     loading: 'Recherche d’un film…',
@@ -69,7 +79,7 @@ export const DISCOVER_TEXT = {
   },
   SERIE: {
     question: 'Quelles séries as-tu déjà vues ?',
-    yes: 'Vue', no: 'Pas vue',
+    yes: 'Vue', no: 'Pas vue', later: 'À voir',
     item: ['série', 'séries'], reviewed: ['passée', 'passées'], done: ['vue', 'vues'],
     empty: 'Plus de série à proposer pour l’instant. Bravo !',
     loading: 'Recherche d’une série…',

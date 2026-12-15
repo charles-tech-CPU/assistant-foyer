@@ -81,7 +81,10 @@ def countries(value) -> set[str]:
 
 
 def follow_up(item: dict, default: str) -> tuple[str, bool]:
-    """(statut, archive) d'apres "Mon suivi" : une serie abandonnee est "en cours" et archivee."""
+    """
+    (statut, abandonnee) d'apres "Mon suivi" ; le statut ne sert qu'a cocher les episodes ("VU" : tous),
+    l'etat de la serie est ensuite calcule.
+    """
     raw = _plain(str(_field(item, FOLLOW_KEYS) or ""))
     if default != "VU":
         return default, False
@@ -160,12 +163,12 @@ def import_items(
             continue
         state, archived = follow_up(item, default)
         pt = library.set_status(session, person, title, state, now)
-        pt.archived = archived
+        pt.abandoned = archived
         pt.rating = rating(item)
         left = remaining(item)
         if state == "EN_COURS" and left is not None:
             # Episodes restants connus : on coche les premiers, dans l'ordre.
-            episodes = library.all_episodes(title)
+            episodes = library.all_episodes(title, now.date())
             library.mark_first(session, person, title, max(0, len(episodes) - left), now)
         session.commit()
         report["imported"] += 1

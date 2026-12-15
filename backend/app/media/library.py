@@ -2,8 +2,8 @@
 Catalogue et statuts : ajout d'un titre depuis TMDB/IGDB, statut de chaque personne, episodes coches,
 acteurs croises avec les titres deja vus.
 
-Series : "terminee" (archived) = entierement vue ET finie chez TMDB (plus aucun episode a venir) ; une serie
-vue qui annonce un nouvel episode repasse "en cours". Une serie archivee sans etre vue est "abandonnee".
+Series : l'etat (a voir, en cours, vue, terminee) est toujours calcule d'apres les episodes vus et diffuses et
+l'episode annonce (series_state) ; seul "abandonnee" se decide a la main (drapeau a part, set_abandoned).
 Doublons : un titre est reconnu par son nom normalise (titre francais, d'origine ou importe) et son annee,
 jamais par son image : une fiche importee sans image (ou sans affiche TMDB) est fusionnee avec la bonne.
 """
@@ -24,11 +24,10 @@ from app.textmatch import normalize
 LOG = logging.getLogger(__name__)
 
 KINDS = ("FILM", "SERIE", "JEU")
-STATUSES = ("A_VOIR", "EN_COURS", "VU")
 REFRESHABLE = ("tmdb", "igdb")
-ENDED = ("Ended", "Canceled")
-ENDED_LABELS = {"Terminée": "Ended", "Annulée": "Canceled"}
-STATUS_RANK = {"A_VOIR": 0, "EN_COURS": 1, "VU": 2}
+STATUS_RANK = {"A_VOIR": 0, "EN_COURS": 1, "VU": 2, "TERMINE": 3}
+# Statuts "vu" : une serie terminee a ete vue elle aussi.
+SEEN = ("VU", "TERMINE")
 # Erreurs attendues quand TMDB/IGDB ne repond pas ou repond de travers.
 SOURCE_ERRORS = (httpx.HTTPError, ValueError, KeyError, TypeError)
 
@@ -125,7 +124,9 @@ def refresh(
     # "manual" : titre importe sans fiche ; "rawg" : ancienne source des jeux, fiche gardee telle quelle.
     if title.source not in REFRESHABLE or not title.external_id:
         return False
-    if not force and title.fetched_at and naive(now) - title.fetched_at < timedelta(days=settings.media_refresh_days):
+    recent = title.fetched_at and naive(now) - title.fetched_at < timedelta(days=settings.media_refresh_days)
+    # L'episode annonce est sorti depuis la derniere lecture : la fiche est perimee.
+    if not force and recent and not _announced_aired(title, now.date()):
         return False
     try:
         base, data = fetch(client, settings, title.kind, title.source, title.external_id, now.date())
@@ -133,9 +134,14 @@ def refresh(
         LOG.warning("Fiche %s non mise a jour : %s", title.name, e)
         return False
     _apply(title, base, data, now)
-    follow_new_episodes(session, title, now)
+    reclassify_title(session, title, now)
     session.commit()
     return True
+
+
+def _announced_aired(title: Title, today: date) -> bool:
+    nxt = _next_episode(title)
+    return nxt is not None and nxt["date"] < today.isoformat()
 
 
 def refresh_all(
@@ -164,8 +170,37 @@ def link(session: Session, person: int, title_id: int) -> PersonTitle | None:
     ).first()
 
 
-def all_episodes(title: Title) -> list[tuple[int, int]]:
-    return [(s["number"], e) for s in data_of(title).get("seasons", []) for e in range(1, s["episodes"] + 1)]
+def _next_episode(title: Title) -> dict | None:
+    nxt = data_of(title).get("nextEpisode")
+    return nxt if nxt and nxt.get("date") and nxt.get("season") and nxt.get("episode") else None
+
+
+def upcoming(title: Title, today: date) -> bool:
+    """Un episode futur est annonce : date de sortie connue et pas encore passee."""
+    nxt = _next_episode(title)
+    return nxt is not None and nxt["date"] >= today.isoformat()
+
+
+def aired_seasons(title: Title, today: date) -> list[dict]:
+    """
+    Saisons et episodes deja diffuses. La fiche est relue chaque matin, mais l'episode qu'elle annoncait
+    peut etre sorti depuis : il compte alors deja comme diffuse.
+    """
+    seasons = [dict(s) for s in data_of(title).get("seasons", [])]
+    nxt = _next_episode(title)
+    if nxt is not None and nxt["date"] < today.isoformat():
+        season = next((s for s in seasons if s["number"] == nxt["season"]), None)
+        if season is None:
+            seasons.append({"number": nxt["season"], "name": f"Saison {nxt['season']}", "episodes": nxt["episode"]})
+            seasons.sort(key=lambda s: s["number"])
+        else:
+            season["episodes"] = max(season["episodes"], nxt["episode"])
+    return seasons
+
+
+def all_episodes(title: Title, today: date) -> list[tuple[int, int]]:
+    """Episodes deja diffuses, dans l'ordre."""
+    return [(s["number"], e) for s in aired_seasons(title, today) for e in range(1, s["episodes"] + 1)]
 
 
 def seen_episodes(session: Session, person: int, title_id: int) -> set[tuple[int, int]]:
@@ -177,10 +212,55 @@ def seen_episodes(session: Session, person: int, title_id: int) -> set[tuple[int
     return {(r.season, r.episode) for r in rows}
 
 
+def series_state(session: Session, title: Title, pt: PersonTitle, today: date) -> str:
+    """
+    Etat d'une serie pour une personne, toujours calcule (jamais choisi a la main) :
+    A_VOIR : aucun episode vu ; EN_COURS : un episode deja diffuse n'est pas vu ; VU : tous les episodes
+    diffuses sont vus et un episode futur est annonce ; TERMINE : tout est vu et rien n'est annonce.
+    Une fiche sans liste d'episodes (importee sans TMDB) garde son avancement, seul "vu" / "termine" suit.
+    """
+    episodes = all_episodes(title, today)
+    if not episodes:
+        if pt.status not in SEEN:
+            return pt.status
+        return "VU" if upcoming(title, today) else "TERMINE"
+    seen = seen_episodes(session, pt.person_id, title.id)
+    if not seen:
+        return "A_VOIR"
+    if any(e not in seen for e in episodes):
+        return "EN_COURS"
+    return "VU" if upcoming(title, today) else "TERMINE"
+
+
+def classify(session: Session, title: Title, pt: PersonTitle, now: datetime) -> bool:
+    """
+    Recalcule l'etat d'une serie pour une personne (apres un episode coche, une fiche relue...). Une serie
+    abandonnee reste dans "Abandonnees" : son etat calcule ne sert qu'au moment de la reprendre.
+    Vrai si l'etat a change.
+    """
+    state = series_state(session, title, pt, now.date())
+    pt.archived = False  # "archived" ne sert qu'aux films et jeux
+    if pt.status == state:
+        return False
+    pt.status = state
+    pt.updated_at = naive(now)
+    return True
+
+
+def _ensure_link(session: Session, person: int, title: Title, now: datetime) -> PersonTitle:
+    pt = link(session, person, title.id)
+    if pt is None:
+        pt = PersonTitle(person_id=person, title_id=title.id, status="A_VOIR", archived=False, abandoned=False)
+        pt.updated_at = naive(now)
+        session.add(pt)
+    return pt
+
+
 def set_status(session: Session, person: int, title: Title, status: str | None, now: datetime) -> PersonTitle | None:
     """
-    Change le statut d'une personne pour un titre (None = retirer de sa liste). Une serie marquee vue a
-    tous ses episodes coches, pour que les cases restent coherentes avec le statut.
+    Change le statut d'une personne pour un titre (None = retirer de sa liste).
+    Serie : l'etat ne se choisit pas ; "VU" coche tous les episodes deja diffuses, tout autre statut ajoute
+    seulement la serie a la liste. L'etat est ensuite calcule (series_state).
     """
     pt = link(session, person, title.id)
     if status is None:
@@ -189,16 +269,43 @@ def set_status(session: Session, person: int, title: Title, status: str | None, 
         session.execute(delete(EpisodeView).where(EpisodeView.person_id == person, EpisodeView.title_id == title.id))
         session.commit()
         return None
-    if pt is None:
-        pt = PersonTitle(person_id=person, title_id=title.id, archived=False)
-        session.add(pt)
-    pt.status = status
-    pt.updated_at = naive(now)
+    pt = _ensure_link(session, person, title, now)
     if title.kind == "SERIE":
+        episodes = all_episodes(title, now.date())
         if status == "VU":
-            _mark(session, person, title, all_episodes(title), True, now)
-        # Vue : terminee seulement si la serie est finie ; un autre statut la remet dans les listes actives.
-        pt.archived = status == "VU" and series_finished(title)
+            _mark(session, person, title, episodes, True, now)
+        if not episodes and title.source == "manual":
+            # Fiche importee sans TMDB : aucun episode a cocher, l'avancement donne est le seul connu.
+            pt.status = status
+        classify(session, title, pt, now)
+    else:
+        pt.status = status
+        pt.updated_at = naive(now)
+    session.commit()
+    return pt
+
+
+def wish(session: Session, person: int, title: Title, now: datetime) -> tuple[PersonTitle, bool]:
+    """
+    Ajoute un titre a la liste "a voir" de la personne, sans jamais toucher un titre deja dans sa liste
+    (un film deja vu ne redevient pas "a voir"). (lien, vrai si ajoute).
+    """
+    pt = link(session, person, title.id)
+    if pt is not None:
+        return pt, False
+    return set_status(session, person, title, "A_VOIR", now), True
+
+
+def set_abandoned(session: Session, person: int, title: Title, abandoned: bool, now: datetime) -> PersonTitle:
+    """Abandonner une serie (la fige dans "Abandonnees") ou la reprendre (elle retrouve son etat calcule)."""
+    if title.kind != "SERIE":
+        raise ValueError("Seule une série peut être abandonnée.")
+    pt = link(session, person, title.id)
+    if pt is None:
+        raise LookupError("Titre hors de la liste")
+    pt.abandoned = abandoned
+    pt.updated_at = naive(now)
+    classify(session, title, pt, now)
     session.commit()
     return pt
 
@@ -223,82 +330,45 @@ def _mark(session: Session, person: int, title: Title, episodes, seen: bool, now
 
 
 def mark_first(session: Session, person: int, title: Title, count: int, now: datetime) -> None:
-    """Coche les `count` premiers episodes (import : "episodes restants"), sans toucher au statut."""
-    _mark(session, person, title, all_episodes(title)[:count], True, now)
+    """Coche les `count` premiers episodes (import : "episodes restants") ; l'etat suit."""
+    _mark(session, person, title, all_episodes(title, now.date())[:count], True, now)
+    classify(session, title, _ensure_link(session, person, title, now), now)
 
 
 def mark_episodes(
     session: Session, person: int, title: Title, season: int, episode: int | None, seen: bool, now: datetime
 ) -> PersonTitle:
-    """Coche/decoche un episode (ou toute la saison si episode est None) ; le statut suit les cases."""
-    episodes = [(s, e) for s, e in all_episodes(title) if s == season and (episode is None or e == episode)]
+    """Coche/decoche un episode (ou toute la saison si episode est None) ; l'etat de la serie suit les cases."""
+    episodes = [(s, e) for s, e in all_episodes(title, now.date()) if s == season and (episode is None or e == episode)]
     if not episodes:
         raise ValueError("Episode inconnu")
     _mark(session, person, title, episodes, seen, now)
-    total = len(all_episodes(title))
-    done = len(seen_episodes(session, person, title.id))
-    pt = link(session, person, title.id) or PersonTitle(
-        person_id=person, title_id=title.id, status="A_VOIR", archived=False
-    )
-    session.add(pt)
-    if done == 0:
-        pt.status = "A_VOIR"
-    elif done >= total and not data_of(title).get("nextEpisode"):
-        pt.status = "VU"
-    else:
-        # Episodes restants, ou tout vu mais un nouvel episode annonce : on suit la serie.
-        pt.status = "EN_COURS"
-    pt.archived = pt.status == "VU" and series_finished(title)
+    pt = _ensure_link(session, person, title, now)
+    classify(session, title, pt, now)
     pt.updated_at = naive(now)
     session.commit()
     return pt
 
 
-def series_finished(title: Title) -> bool:
-    """Serie finie chez TMDB (terminee ou annulee) et sans episode annonce : plus rien a venir."""
-    data = data_of(title)
-    raw = data.get("tmdbStatus") or ENDED_LABELS.get(data.get("statusLabel") or "")
-    return title.kind == "SERIE" and raw in ENDED and not data.get("nextEpisode")
-
-
-def _classify(session: Session, title: Title, pt: PersonTitle, now: datetime) -> bool:
-    """
-    Range une serie vue : nouvel episode annonce ou diffuse -> en cours ; sinon terminee (archivee) seulement
-    si elle est finie. Une serie abandonnee (archivee sans etre vue) ou pas encore vue n'est pas touchee.
-    Vrai si quelque chose a change.
-    """
-    if pt.status != "VU":
-        return False
-    data = data_of(title)
-    total = data.get("episodeCount") or 0
-    if data.get("nextEpisode") or (total and len(seen_episodes(session, pt.person_id, title.id)) < total):
-        status, archived = "EN_COURS", False
-    else:
-        status, archived = "VU", series_finished(title)
-    if (pt.status, pt.archived) == (status, archived):
-        return False
-    pt.status, pt.archived = status, archived
-    pt.updated_at = naive(now)
-    return True
-
-
-def follow_new_episodes(session: Session, title: Title, now: datetime) -> int:
-    """Applique _classify a toutes les personnes qui suivent la serie."""
+def reclassify_title(session: Session, title: Title, now: datetime, person: int | None = None) -> int:
+    """Recalcule l'etat de la serie pour chaque personne qui la suit (ou une seule). Nombre de changements."""
     if title.kind != "SERIE":
         return 0
-    links = session.scalars(select(PersonTitle).where(PersonTitle.title_id == title.id)).all()
-    return sum(_classify(session, title, pt, now) for pt in links)
+    query = select(PersonTitle).where(PersonTitle.title_id == title.id)
+    if person is not None:
+        query = query.where(PersonTitle.person_id == person)
+    return sum(classify(session, title, pt, now) for pt in session.scalars(query).all())
 
 
-def reclassify_all(session: Session, now: datetime) -> int:
-    """Corrige le statut de toutes les series mal rangees (ex. "archivee" alors que la suite est annoncee)."""
-    changed = sum(
-        follow_new_episodes(session, title, now)
-        for title in session.scalars(select(Title).where(Title.kind == "SERIE")).all()
-    )
+def reclassify_all(session: Session, now: datetime, person: int | None = None) -> int:
+    """Recalcule l'etat de toutes les series (au demarrage, apres le rafraichissement, avant un affichage)."""
+    query = select(Title).where(Title.kind == "SERIE")
+    if person is not None:
+        query = query.where(Title.id.in_(select(PersonTitle.title_id).where(PersonTitle.person_id == person)))
+    changed = sum(reclassify_title(session, title, now, person) for title in session.scalars(query).all())
     session.commit()
     if changed:
-        LOG.info("%s statut(s) de serie corrige(s)", changed)
+        LOG.info("%s etat(s) de serie recalcule(s)", changed)
     return changed
 
 
@@ -311,6 +381,7 @@ def _merge(session: Session, weak: Title, strong: Title) -> None:
         else:
             if STATUS_RANK.get(pt.status, 0) > STATUS_RANK.get(kept.status, 0):
                 kept.status, kept.archived = pt.status, pt.archived
+            kept.abandoned = kept.abandoned or pt.abandoned
             kept.rating = kept.rating or pt.rating
             kept.note = kept.note or pt.note
             session.delete(pt)
@@ -372,7 +443,7 @@ def shared_cast(session: Session, person: int, title: Title) -> dict[int, list[s
     seen = session.scalars(
         select(Title)
         .join(PersonTitle, PersonTitle.title_id == Title.id)
-        .where(PersonTitle.person_id == person, PersonTitle.status == "VU", Title.id != title.id)
+        .where(PersonTitle.person_id == person, PersonTitle.status.in_(SEEN), Title.id != title.id)
         .order_by(Title.year)
     ).all()
     shared: dict[int, list[str]] = {}

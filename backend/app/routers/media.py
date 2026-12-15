@@ -1,9 +1,10 @@
 """
 Series, films et jeux video : listes par personne (a voir / en cours / vu), recherche TMDB/IGDB, fiche
 detaillee, episodes, et "Decouvrir" (un titre a la fois, vu / pas vu) pour remplir les listes.
+Series : l'etat (a voir, en cours, vue, terminee) est calcule, jamais choisi ; seul l'abandon est manuel.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 import httpx
@@ -28,6 +29,9 @@ PersonQuery = Annotated[int, Query(description="Personne du foyer (id de calendr
 
 Kind = Literal["FILM", "SERIE", "JEU"]
 Status = Literal["A_VOIR", "EN_COURS", "VU"]
+# Onglets : les statuts, TERMINE (series), ARCHIVES (films et jeux ; series terminees par compatibilite)
+# et ABANDONNEES (series).
+Tab = Literal["A_VOIR", "EN_COURS", "VU", "TERMINE", "ARCHIVES", "ABANDONNEES"]
 
 NOT_FOUND = {404: {"description": "Titre introuvable"}}
 SOURCE_DOWN = {
@@ -46,6 +50,17 @@ class AddIn(BaseModel):
 class StatusIn(BaseModel):
     person: int
     status: Status | None
+
+
+class WishIn(BaseModel):
+    person: int
+    kind: Kind
+    externalId: str = Field(min_length=1, max_length=20)
+
+
+class AbandonIn(BaseModel):
+    person: int
+    abandoned: bool
 
 
 class ReviewIn(BaseModel):
@@ -98,9 +113,9 @@ def _find(session: Session, title_id: int) -> Title:
     return title
 
 
-def _card(title: Title, pt: PersonTitle | None, seen_count: int = 0) -> dict:
+def _card(title: Title, pt: PersonTitle | None, today: date, seen_count: int = 0) -> dict:
     data = library.data_of(title)
-    total = data.get("episodeCount") or 0
+    total = len(library.all_episodes(title, today)) if title.kind == "SERIE" else 0
     return {
         "id": title.id,
         "kind": title.kind,
@@ -111,11 +126,13 @@ def _card(title: Title, pt: PersonTitle | None, seen_count: int = 0) -> dict:
         "typeLabel": data.get("typeLabel") or {"FILM": "Film", "SERIE": "Série", "JEU": "Jeu vidéo"}[title.kind],
         "status": pt.status if pt else None,
         "archived": pt.archived if pt else False,
+        "abandoned": pt.abandoned if pt else False,
         "rating": pt.rating if pt else None,
         "progress": {"seen": seen_count, "total": total} if title.kind == "SERIE" and total else None,
         "franchise": (data.get("franchise") or {}).get("name"),
         "providers": data.get("providers", []),
-        "nextEpisode": data.get("nextEpisode"),
+        # Seulement s'il n'est pas encore sorti (sinon il compte deja dans les episodes diffuses).
+        "nextEpisode": data.get("nextEpisode") if library.upcoming(title, today) else None,
     }
 
 
@@ -132,25 +149,29 @@ def persons(client: ClientDep, settings: SettingsDep) -> list[dict]:
 @router.get("/titles")
 def list_titles(
     session: SessionDep,
+    now: NowDep,
     person: PersonQuery,
     kind: Kind,
-    state: Annotated[Status | Literal["ARCHIVES", "ABANDONNEES"], Query(alias="status")],
+    state: Annotated[Tab, Query(alias="status")],
 ) -> list[dict]:
     """
-    Les titres d'une personne pour un onglet. ARCHIVES : series terminees (vues et finies), films et jeux
-    archives ; ABANDONNEES : series archivees sans avoir ete vues jusqu'au bout.
+    Les titres d'une personne pour un onglet. Series : A_VOIR, EN_COURS, VU, TERMINE (etats calcules, recalcules
+    ici : un episode annonce a pu sortir depuis) et ABANDONNEES ; films et jeux : les statuts et ARCHIVES.
     """
     query = (
         select(Title, PersonTitle)
         .join(PersonTitle, PersonTitle.title_id == Title.id)
         .where(PersonTitle.person_id == person, Title.kind == kind)
     )
-    if state == "ARCHIVES":
+    if kind == "SERIE":
+        library.reclassify_all(session, now, person)
+        if state == "ABANDONNEES":
+            query = query.where(PersonTitle.abandoned.is_(True))
+        else:
+            wanted = "TERMINE" if state == "ARCHIVES" else state
+            query = query.where(PersonTitle.status == wanted, PersonTitle.abandoned.is_(False))
+    elif state == "ARCHIVES":
         query = query.where(PersonTitle.archived.is_(True))
-        if kind == "SERIE":
-            query = query.where(PersonTitle.status == "VU")
-    elif state == "ABANDONNEES":
-        query = query.where(PersonTitle.archived.is_(True), PersonTitle.status != "VU")
     else:
         query = query.where(PersonTitle.status == state, PersonTitle.archived.is_(False))
     rows = session.execute(query.order_by(PersonTitle.updated_at.desc(), Title.name)).all()
@@ -161,7 +182,7 @@ def list_titles(
             .group_by(EpisodeView.title_id)
         ).all()
     )
-    return [_card(t, pt, counts.get(t.id, 0)) for t, pt in rows]
+    return [_card(t, pt, now.date(), counts.get(t.id, 0)) for t, pt in rows]
 
 
 @router.get("/search", responses=SOURCE_DOWN)
@@ -184,13 +205,30 @@ def search(
 
 @router.post("/titles", status_code=status.HTTP_201_CREATED, responses=SOURCE_DOWN)
 def add_title(body: AddIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
-    """Ajoute un resultat de recherche (ou une recommandation) a la liste de la personne."""
+    """
+    Ajoute un resultat de recherche (ou une recommandation) a la liste de la personne. Serie : "VU" coche tous
+    les episodes deja diffuses, l'etat est ensuite calcule.
+    """
     source = discover.source_of(body.kind)
     title = _source_call(
         lambda: library.ensure_title(session, client, settings, body.kind, source, body.externalId, now)
     )
     library.set_status(session, body.person, title, body.status, now)
     return detail(title.id, session, client, settings, now, body.person)
+
+
+@router.post("/wishlist", responses=SOURCE_DOWN)
+def add_to_wishlist(body: WishIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
+    """
+    Ajoute un titre propose (brief, Decouvrir...) a la liste "a voir" de la personne. Un titre deja dans sa
+    liste n'est pas touche (un film deja vu ne redevient pas "a voir").
+    """
+    source = discover.source_of(body.kind)
+    title = _source_call(
+        lambda: library.ensure_title(session, client, settings, body.kind, source, body.externalId, now)
+    )
+    pt, added = library.wish(session, body.person, title, now)
+    return {"titleId": title.id, "name": title.name, "status": pt.status, "added": added}
 
 
 @router.post("/refresh", responses=SOURCE_DOWN)
@@ -226,7 +264,7 @@ def detail(
     recos = data.get("recommendations", [])
     known = library.statuses_by_ref(session, person, [(r["source"], r["externalId"]) for r in recos])
     return {
-        **_card(title, pt, len(seen)),
+        **_card(title, pt, now.date(), len(seen)),
         "overview": data.get("overview", ""),
         "genres": data.get("genres", []),
         "themes": data.get("themes", []),
@@ -234,9 +272,12 @@ def detail(
         "runtime": data.get("runtime"),
         "releaseDate": data.get("releaseDate"),
         "seasonCount": data.get("seasonCount"),
-        "episodeCount": data.get("episodeCount"),
+        "episodeCount": len(library.all_episodes(title, now.date())) if title.kind == "SERIE" else None,
         "statusLabel": data.get("statusLabel"),
-        "seasons": [{**s, "seen": sorted(e for (n, e) in seen if n == s["number"])} for s in data.get("seasons", [])],
+        "seasons": [
+            {**s, "seen": sorted(e for (n, e) in seen if n == s["number"])}
+            for s in library.aired_seasons(title, now.date())
+        ],
         "cast": [{**c, "alsoIn": shared.get(c["id"], [])} for c in data.get("cast", [])],
         "trailer": data.get("trailer"),
         "platforms": data.get("platforms", []),
@@ -246,7 +287,8 @@ def detail(
         ],
         "imported": {k: v for k, v in (data.get("import") or {}).items() if v not in (None, "", [])},
         "note": pt.note if pt else None,
-        "finished": library.series_finished(title),
+        # Serie : un episode futur est annonce (vue mais pas terminee).
+        "upcoming": library.upcoming(title, now.date()),
         "fetchedAt": title.fetched_at.isoformat() if title.fetched_at else None,
         "source": title.source,
     }
@@ -256,8 +298,16 @@ def detail(
 def put_status(
     title_id: int, body: StatusIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
 ) -> dict:
-    """A voir / en cours / vu pour une personne ; null = retirer de sa liste."""
-    library.set_status(session, body.person, _find(session, title_id), body.status, now)
+    """
+    A voir / en cours / vu pour une personne ; null = retirer de sa liste. Serie : l'etat est calcule, seuls
+    "A_VOIR" (ajouter a sa liste) et "VU" (cocher tous les episodes diffuses) sont acceptes.
+    """
+    title = _find(session, title_id)
+    if title.kind == "SERIE" and body.status == "EN_COURS":
+        raise HTTPException(
+            status_code=422, detail="L'état d'une série se calcule à partir des épisodes vus : coche-les."
+        )
+    library.set_status(session, body.person, title, body.status, now)
     return detail(title_id, session, client, settings, now, body.person)
 
 
@@ -266,8 +316,8 @@ def put_review(
     title_id: int, body: ReviewIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
 ) -> dict:
     """
-    Note personnelle, commentaire, archivage. Une serie vue est "terminee" automatiquement (selon TMDB) :
-    pour une serie, archived ne sert qu'a l'abandonner (ou la reprendre) tant qu'elle n'est pas vue.
+    Note personnelle, commentaire, archivage (films et jeux). Une serie n'est jamais archivee : elle est
+    terminee automatiquement, ou abandonnee avec PUT .../abandon.
     """
     title = _find(session, title_id)
     pt = library.link(session, body.person, title_id)
@@ -275,10 +325,27 @@ def put_review(
         raise HTTPException(status_code=409, detail="Ajoute d'abord ce titre à ta liste.")
     pt.rating = body.rating
     pt.note = (body.note or "").strip() or None
-    if title.kind != "SERIE" or pt.status != "VU":
+    if title.kind != "SERIE":
         pt.archived = body.archived
     pt.updated_at = library.naive(now)
     session.commit()
+    return detail(title_id, session, client, settings, now, body.person)
+
+
+@router.put(
+    "/titles/{title_id}/abandon",
+    responses={**NOT_FOUND, 409: {"description": "Titre hors de la liste"}, 422: {"description": "Pas une serie"}},
+)
+def put_abandon(
+    title_id: int, body: AbandonIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
+) -> dict:
+    """Abandonner une serie (onglet Abandonnees, quel que soit son etat) ou la reprendre (etat recalcule)."""
+    try:
+        library.set_abandoned(session, body.person, _find(session, title_id), body.abandoned, now)
+    except LookupError as e:
+        raise HTTPException(status_code=409, detail="Ajoute d'abord cette série à ta liste.") from e
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     return detail(title_id, session, client, settings, now, body.person)
 
 

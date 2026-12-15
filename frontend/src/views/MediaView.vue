@@ -56,8 +56,9 @@
             <button type="button" class="small-btn" :disabled="adding === r.externalId" @click="add(r, 'A_VOIR')">
               {{ wishLabel(kind) }}
             </button>
+            <!-- Serie : coche tous les episodes sortis, l'etat (vue / terminee) est calcule. -->
             <button type="button" class="small-btn secondary" :disabled="adding === r.externalId" @click="add(r, 'VU')">
-              {{ statusLabel(kind, 'VU') }}
+              {{ kind === 'SERIE' ? 'Déjà tout vu' : statusLabel(kind, 'VU') }}
             </button>
           </div>
         </PosterCard>
@@ -80,6 +81,7 @@
           <span v-if="t.progress" class="muted small">{{ t.progress.seen }} / {{ t.progress.total }} épisodes</span>
           <span v-if="t.nextEpisode" class="badge">Nouvel épisode le {{ shortDate(t.nextEpisode.date) }}</span>
           <span v-if="t.rating" class="muted small">Note : {{ t.rating }}/10</span>
+          <span v-if="t.abandoned" class="muted small">Sinon : {{ statusLabel(kind, t.status).toLowerCase() }}</span>
         </PosterCard>
       </div>
     </section>

@@ -183,7 +183,8 @@ def test_recherche_ajout_et_fiche_film(client, tmdb_on):
     assert fiche["cast"][0]["alsoIn"] == []
     assert fiche["recommendations"][0]["name"] == "Fight Club"
     assert fiche["progress"] is None
-    assert fiche["finished"] is False  # un film n'est jamais une serie "terminee"
+    assert fiche["upcoming"] is False
+    assert fiche["abandoned"] is False
 
     found = client.get("/api/media/search", params={"person": ME, "kind": "FILM", "q": "matrix"}).json()
     assert found[0]["titleId"] == fiche["id"]
@@ -226,23 +227,24 @@ def test_serie_episodes_statut_et_archivage(client, tmdb_on):
 
     episodes(2, None, True)
     fiche = episodes(1, None, True).json()
-    # Entierement vue et finie chez TMDB (Ended) : terminee tout de suite, sans rien demander.
-    assert fiche["status"] == "VU"
-    assert fiche["finished"] is True
-    assert fiche["archived"] is True
+    # Tout vu et aucun episode annonce : terminee tout de suite, sans rien demander.
+    assert fiche["status"] == "TERMINE"
+    assert fiche["upcoming"] is False
+    assert fiche["archived"] is False
     assert listing(client, "SERIE", "VU") == []
-    assert [t["id"] for t in listing(client, "SERIE", "ARCHIVES")] == [title_id]
+    assert [t["id"] for t in listing(client, "SERIE", "TERMINE")] == [title_id]
+    assert [t["id"] for t in listing(client, "SERIE", "ARCHIVES")] == [title_id]  # ancien nom de l'onglet
 
-    # Pour une serie vue, "archived" ne se decide pas a la main : c'est TMDB qui dit si elle est finie.
+    # Une serie ne s'archive pas : "archived" est ignore (l'abandon a son propre bouton).
     r = client.put(
-        f"/api/media/titles/{title_id}/review", json={"person": ME, "rating": 8, "note": " Top ", "archived": False}
+        f"/api/media/titles/{title_id}/review", json={"person": ME, "rating": 8, "note": " Top ", "archived": True}
     )
     assert r.json()["rating"] == 8
     assert r.json()["note"] == "Top"
-    assert r.json()["archived"] is True
+    assert (r.json()["status"], r.json()["archived"], r.json()["abandoned"]) == ("TERMINE", False, False)
 
     fiche = episodes(1, 2, False).json()
-    assert (fiche["status"], fiche["archived"]) == ("EN_COURS", False)
+    assert fiche["status"] == "EN_COURS"
     assert episodes(3, 1, True).status_code == 422
     assert episodes(1, 9, True).status_code == 422
     fiche = episodes(1, None, False).json()
@@ -284,7 +286,7 @@ def test_fiche_relue_quand_elle_est_ancienne(client, clock, tmdb_on):
     assert fiche["nextEpisode"] == {"date": "2027-02-01", "season": 3, "episode": 1, "name": "Retour"}
     assert fiche["statusLabel"] == "En cours de diffusion"
     fiche = client.put(f"/api/media/titles/{title_id}/status", json={"person": ME, "status": "VU"}).json()
-    assert (fiche["status"], fiche["archived"], fiche["finished"]) == ("VU", False, False)  # la suite arrive
+    assert (fiche["status"], fiche["upcoming"]) == ("VU", True)  # tout vu, la suite est annoncee
 
     # TMDB en panne : on garde la fiche connue.
     TV_OVERRIDES[42] = 500
@@ -357,7 +359,7 @@ def test_decouvrir_des_series(client, tmdb_on):
     # Pas de saga chez TMDB pour les series : directement les recommandations.
     assert step["item"]["externalId"] == "77"
     assert step["item"]["reason"] == "Proche de « Serie 42 »"
-    assert [t["name"] for t in listing(client, "SERIE", "ARCHIVES")] == ["Serie 42"]  # vue et finie
+    assert [t["name"] for t in listing(client, "SERIE", "TERMINE")] == ["Serie 42"]  # tout vu, rien d'annonce
     assert discover_answer(client, "SERIE", "77", False)["item"] is None
 
 
@@ -594,10 +596,11 @@ def test_suggestion_du_brief(client, tmdb_on, session):
         **{"watch/providers": {"results": {"FR": {"flatrate": [{"provider_name": "Netflix"}]}}}},
     )  # fmt: skip
     add(client, "SERIE", "42", person=WIFE)
-    add(client, "FILM", "603", status="VU")  # deja vu : pas propose
+    add(client, "FILM", "603", status="VU")  # deja vu : pas propose, mais sa recommandation oui
     assert watch_section(session, NOW.date()).lines == [
         'A decouvrir : la serie "Serie 42" (Science-Fiction & Fantastique ; sur Netflix). '
-        "Une histoire de voyage dans le temps."
+        "Une histoire de voyage dans le temps.",
+        'Plutot un film ? "Fight Club" (proche de "Matrix", 1999).',
     ]
 
     # Une serie en cours : le prochain episode a voir, pour qui.
@@ -614,6 +617,10 @@ def test_suggestion_du_brief(client, tmdb_on, session):
     lines = watch_section(session, NOW.date()).lines
     assert lines[1] == 'A decouvrir : la serie "Dark" (proche de "Serie 43", pas encore dans vos listes).'
     assert lines[2] == 'Plutot un film ? "Matrix" (sur Netflix, Canal+).'
+    # Le film propose a son bouton "a voir" (pour qui ne l'a pas encore dans sa liste).
+    assert watch_section(session, NOW.date()).actions == [
+        {"line": 2, "type": "wish", "kind": "FILM", "externalId": "603", "name": "Matrix"}
+    ]
 
 
 # ----- Import initial des series -----
@@ -692,7 +699,8 @@ def test_import_des_series(client, session, settings, tmdb_on):
     assert en_cours[0]["progress"] == {"seen": 3, "total": 5}  # 2 episodes restants
     assert en_cours[0]["rating"] == 1
     archived = listing(client, "SERIE", "ABANDONNEES")
-    assert archived[0]["status"] == "EN_COURS"  # abandonnee
+    assert archived[0]["abandoned"] is True
+    assert archived[0]["status"] == "A_VOIR"  # etat calcule (aucun episode coche), garde pour la reprise
     assert archived[0]["progress"] == {"seen": 0, "total": 5}  # plus d'episodes restants que d'episodes
 
     inconnue = client.get(f"/api/media/titles/{vu['Inconnue']['id']}", params={"person": ME}).json()
@@ -776,7 +784,8 @@ def test_doublon_sans_image_reconnu_a_l_ajout(client, session, tmdb_on):
     assert fiche["id"] == manual.id  # la fiche importee devient la fiche TMDB
     assert fiche["posterUrl"].endswith("/42.jpg")
     assert session.query(Title).count() == 1
-    assert [t["id"] for t in listing(client, "SERIE", "EN_COURS")] == [manual.id]
+    # Importee "en cours" sans episode coche : l'etat calcule est "a voir".
+    assert [t["id"] for t in listing(client, "SERIE", "A_VOIR")] == [manual.id]
 
     # Nom d'origine (fiche TMDB en francais, import sous le nom anglais) : reconnu aussi.
     other = _manual_title(session, "The Original", year=2021)
@@ -820,59 +829,246 @@ def test_doublons_existants_fusionnes(client, session, tmdb_on):
     assert client.get(f"/api/media/titles/{good['id']}", params={"person": WIFE}).json()["status"] == "VU"
 
 
-def test_series_mal_classees_corrigees(client, session, tmdb_on):
-    from app.media import library
+# ----- Series : 4 etats calcules, l'abandon seul est manuel -----
 
-    # Vue et "archivee" alors que la suite est annoncee : ce n'est pas une serie terminee.
-    nxt = {"air_date": "2027-03-01", "season_number": 3, "episode_number": 1}
-    TV_OVERRIDES[70] = series(70, "Suite annoncee", 2020, status="Returning Series", next_episode_to_air=nxt)
-    TV_OVERRIDES[71] = series(71, "A jour", 2020, status="Returning Series")
-    TV_OVERRIDES[72] = series(72, "Finie", 2020)
-    ids = {n: add(client, "SERIE", str(n), status="VU")["id"] for n in (70, 71, 72)}
-    abandoned = _manual_title(session, "Lachee", status="EN_COURS", archived=True)
+
+def episodes(client, title_id, season, episode, seen, person=ME):
+    body = {"person": person, "season": season, "episode": episode, "seen": seen}
+    r = client.put(f"/api/media/titles/{title_id}/episodes", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def ids(client, status, person=ME):
+    return [t["id"] for t in listing(client, "SERIE", status, person)]
+
+
+def returning(tmdb_id, name="Serie", next_date=None, aired=((1, 3), (2, 2)), next_ep=(3, 1)):
+    """Serie en cours de diffusion : saisons diffusees `aired`, prochain episode `next_ep` le `next_date`."""
+    nxt = {"air_date": next_date, "season_number": next_ep[0], "episode_number": next_ep[1]} if next_date else None
+    return series(
+        tmdb_id, name, 2020, status="Returning Series",
+        seasons=[{"season_number": n, "episode_count": c} for n, c in aired],
+        last_episode_to_air={"season_number": aired[-1][0], "episode_number": aired[-1][1]},
+        next_episode_to_air=nxt,
+    )  # fmt: skip
+
+
+def test_transitions_automatiques_des_series(client, clock, tmdb_on):
+    TV_OVERRIDES[80] = returning(80)  # 5 episodes diffuses, rien d'annonce
+    title_id = add(client, "SERIE", "80")["id"]
+    assert ids(client, "A_VOIR") == [title_id]  # aucun episode vu
+
+    assert episodes(client, title_id, 1, 1, True)["status"] == "EN_COURS"  # des episodes diffuses restent
+    episodes(client, title_id, 1, None, True)
+    fiche = episodes(client, title_id, 2, None, True)
+    assert (fiche["status"], fiche["upcoming"]) == ("TERMINE", False)  # tout vu, rien d'annonce
+    assert ids(client, "TERMINE") == [title_id]
+
+    # Terminee -> Vue : TMDB annonce un episode futur (et pas "en cours" : rien de diffuse n'est a voir).
+    TV_OVERRIDES[80] = returning(80, next_date="2027-02-21")
+    clock["now"] = NOW + timedelta(days=1)
+    client.post("/api/media/refresh", params={"kind": "SERIE"})
+    assert (ids(client, "VU"), ids(client, "EN_COURS"), ids(client, "TERMINE")) == ([title_id], [], [])
+    card = listing(client, "SERIE", "VU")[0]
+    assert card["nextEpisode"]["date"] == "2027-02-21"
+    assert card["progress"] == {"seen": 5, "total": 5}
+
+    # Vue -> En cours : l'episode annonce est sorti et n'est pas vu, sans attendre la relecture de la fiche.
+    clock["now"] = datetime(2027, 2, 22, 6, 0, tzinfo=NOW.tzinfo)
+    TV_OVERRIDES[80] = 500  # TMDB en panne : la fiche connue suffit
+    assert (ids(client, "EN_COURS"), ids(client, "VU")) == ([title_id], [])
+    card = listing(client, "SERIE", "EN_COURS")[0]
+    assert (card["progress"], card["nextEpisode"]) == ({"seen": 5, "total": 6}, None)
+    fiche = client.get(f"/api/media/titles/{title_id}", params={"person": ME}).json()
+    assert fiche["seasons"][-1] == {"number": 3, "name": "Saison 3", "episodes": 1, "seen": []}
+    # Plus rien d'annonce une fois l'episode vu : terminee.
+    assert episodes(client, title_id, 3, 1, True)["status"] == "TERMINE"
+
+    # La fiche relue annonce l'episode suivant : vue ; il sort : en cours.
+    TV_OVERRIDES[80] = returning(80, next_date="2027-03-01", aired=((1, 3), (2, 2), (3, 1)), next_ep=(3, 2))
+    fiche = client.post(f"/api/media/titles/{title_id}/refresh", params={"person": ME}).json()
+    assert (fiche["status"], fiche["progress"]) == ("VU", {"seen": 6, "total": 6})
+    clock["now"] = datetime(2027, 3, 1, 6, 0, tzinfo=NOW.tzinfo)  # sort aujourd'hui : pas encore "passe"
+    assert ids(client, "VU") == [title_id]
+    clock["now"] = datetime(2027, 3, 2, 6, 0, tzinfo=NOW.tzinfo)
+    assert ids(client, "EN_COURS") == [title_id]
+
+    # Decocher tout : a voir.
+    for season in (1, 2, 3):
+        fiche = episodes(client, title_id, season, None, False)
+    assert fiche["status"] == "A_VOIR"
+
+
+def test_aucun_etat_de_serie_choisi_a_la_main(client, tmdb_on):
+    title_id = add(client, "SERIE", "42")["id"]
+    episodes(client, title_id, 1, 1, True)
+    put = client.put(f"/api/media/titles/{title_id}/status", json={"person": ME, "status": "EN_COURS"})
+    assert put.status_code == 422
+    # "A_VOIR" ne fait qu'ajouter a la liste : la serie commencee reste en cours.
+    put = client.put(f"/api/media/titles/{title_id}/status", json={"person": ME, "status": "A_VOIR"})
+    assert put.json()["status"] == "EN_COURS"
+    # "VU" coche les episodes diffuses ; l'etat suit (ici terminee : rien d'annonce).
+    put = client.put(f"/api/media/titles/{title_id}/status", json={"person": ME, "status": "VU"})
+    assert (put.json()["status"], put.json()["progress"]) == ("TERMINE", {"seen": 5, "total": 5})
+
+
+def test_knight_of_the_seven_kingdoms_vue_et_pas_en_cours(client, session, tmdb_on):
+    """Saison diffusee entierement vue, prochain episode le 21/02 : "Vue", pas "En cours"."""
+    from app.media import library
     from app.models import PersonTitle
 
-    for pt in session.query(PersonTitle).all():
-        pt.archived = True
-    pt = session.query(PersonTitle).filter_by(title_id=ids[72]).one()
-    pt.archived = False
+    TV_OVERRIDES[90] = returning(
+        90, "A Knight of the Seven Kingdoms", next_date="2027-02-21", aired=((1, 6),), next_ep=(2, 1)
+    )
+    title_id = add(client, "SERIE", "90", status="VU")["id"]
+    assert (ids(client, "VU"), ids(client, "EN_COURS")) == ([title_id], [])
+
+    # Rangee "en cours" par l'ancienne logique : corrigee par le recalcul (celui du demarrage).
+    pt = session.query(PersonTitle).filter_by(title_id=title_id).one()
+    pt.status = "EN_COURS"
     session.commit()
-
-    assert library.reclassify_all(session, NOW) == 3
-    assert [t["id"] for t in listing(client, "SERIE", "EN_COURS")] == [ids[70]]
-    assert [t["id"] for t in listing(client, "SERIE", "VU")] == [ids[71]]
-    assert [t["id"] for t in listing(client, "SERIE", "ARCHIVES")] == [ids[72]]
-    assert [t["id"] for t in listing(client, "SERIE", "ABANDONNEES")] == [abandoned.id]
+    assert library.reclassify_all(session, NOW) == 1
+    assert pt.status == "VU"
 
 
-def test_nouvelle_saison_au_rafraichissement(client, clock, tmdb_on):
-    title_id = add(client, "SERIE", "42", status="VU")["id"]
-    assert [t["id"] for t in listing(client, "SERIE", "ARCHIVES")] == [title_id]
+def test_abandonner_et_reprendre(client, tmdb_on):
+    def abandon(title_id, abandoned, person=ME):
+        return client.put(f"/api/media/titles/{title_id}/abandon", json={"person": person, "abandoned": abandoned})
 
-    # Le lendemain, TMDB annonce une saison 3 : la serie terminee repasse en cours, sans attendre 7 jours.
-    nxt = {"air_date": "2027-02-01", "season_number": 3, "episode_number": 1}
-    TV_OVERRIDES[42] = series(42, "Serie 42", 2020, status="Returning Series", next_episode_to_air=nxt)
-    clock["now"] = NOW + timedelta(days=1)
-    report = client.post("/api/media/refresh", params={"kind": "SERIE"}).json()
-    assert report == {"refreshed": 1, "failed": 0, "reclassified": 0}
-    fiche = client.get(f"/api/media/titles/{title_id}", params={"person": ME}).json()
-    assert (fiche["status"], fiche["archived"]) == ("EN_COURS", False)
+    def cycle(title_id, state):
+        assert ids(client, state) == [title_id]
+        fiche = abandon(title_id, True).json()
+        assert fiche["abandoned"] is True
+        # Figee dans "Abandonnees", quel que soit son etat.
+        assert (ids(client, "ABANDONNEES"), ids(client, state)) == ([title_id], [])
+        fiche = abandon(title_id, False).json()
+        assert (fiche["abandoned"], fiche["status"]) == (False, state)
+        assert (ids(client, "ABANDONNEES"), ids(client, state)) == ([], [title_id])
 
-    # Episodes deja diffuses en plus (saison 3 sortie) : en cours aussi.
-    TV_OVERRIDES[42] = series(
-        42, "Serie 42", 2020,
-        seasons=[{"season_number": 1, "episode_count": 3}, {"season_number": 2, "episode_count": 2},
-                 {"season_number": 3, "episode_count": 1}],
-        last_episode_to_air={"season_number": 3, "episode_number": 1},
-    )  # fmt: skip
-    client.put(f"/api/media/titles/{title_id}/episodes", json={"person": ME, "season": 2, "seen": True})
-    fiche = client.post(f"/api/media/titles/{title_id}/refresh", params={"person": ME}).json()
-    assert fiche["status"] == "EN_COURS"
-    assert fiche["progress"] == {"seen": 5, "total": 6}
+    TV_OVERRIDES[42] = returning(42)
+    title_id = add(client, "SERIE", "42")["id"]
+    cycle(title_id, "A_VOIR")
+    episodes(client, title_id, 1, 1, True)
+    cycle(title_id, "EN_COURS")
+    episodes(client, title_id, 1, None, True)
+    episodes(client, title_id, 2, None, True)
+    cycle(title_id, "TERMINE")
+    TV_OVERRIDES[42] = returning(42, next_date="2027-02-21")
+    client.post("/api/media/refresh")
+    cycle(title_id, "VU")
 
-    # Source en panne : compte comme echec, la fiche est gardee.
-    TV_OVERRIDES[42] = 500
-    assert client.post("/api/media/refresh").json()["failed"] == 1
+    # Abandonnee, elle le reste meme si on coche/decoche ; reprise, elle retombe dans l'etat calcule.
+    abandon(title_id, True)
+    episodes(client, title_id, 2, 2, False)
+    assert ids(client, "ABANDONNEES") == [title_id]
+    assert abandon(title_id, False).json()["status"] == "EN_COURS"
+
+    assert abandon(title_id, True, person=WIFE).status_code == 409  # pas dans sa liste
+    film_id = add(client, "FILM", "603")["id"]
+    assert abandon(film_id, True).status_code == 422  # seulement les series
+    assert abandon(999, True).status_code == 404
+
+
+def test_etats_recalcules_au_demarrage(tmp_path, settings):
+    """Base d'avant le modele a 5 etats : migree une fois, puis chaque serie recalculee au demarrage."""
+    import json
+
+    from app.main import create_app
+    from app.models import PersonTitle
+
+    path = tmp_path / "ancienne.db"
+    settings.database_url = f"sqlite:///{path}"
+    init_engine(settings.database_url).dispose()
+    created = NOW.replace(tzinfo=None)
+    seasons = [{"number": 1, "name": "Saison 1", "episodes": 2}]
+    future = {"date": "2099-02-21", "season": 2, "episode": 1, "name": ""}
+    rows = {  # nom : (donnees, statut, archivee, episodes vus)
+        "Annoncee rangee en cours": ({"seasons": seasons, "nextEpisode": future}, "EN_COURS", False, 2),
+        "Ancienne terminee": ({"seasons": seasons, "tmdbStatus": "Ended"}, "VU", True, 2),
+        "Ancienne abandonnee": ({"seasons": seasons}, "EN_COURS", True, 1),
+        "Vue sans suite": ({"seasons": seasons, "tmdbStatus": "Returning Series"}, "VU", False, 2),
+        "Importee sans fiche": ({}, "VU", True, 0),
+    }
+    with new_session() as session:
+        for name, (data, status, archived, seen) in rows.items():
+            title = Title(kind="SERIE", source="tmdb", external_id=name, name=name, data=json.dumps(data),
+                          created_at=created, fetched_at=created)  # fmt: skip
+            session.add(title)
+            session.flush()
+            session.add(PersonTitle(person_id=ME, title_id=title.id, status=status, archived=archived,
+                                    updated_at=created))  # fmt: skip
+            for e in range(1, seen + 1):
+                session.add(EpisodeView(person_id=ME, title_id=title.id, season=1, episode=e, seen_at=created))
+        film = Title(kind="FILM", source="tmdb", external_id="603", name="Matrix", data="{}", created_at=created)
+        session.add(film)
+        session.flush()
+        session.add(PersonTitle(person_id=ME, title_id=film.id, status="VU", archived=True, updated_at=created))
+        session.commit()
+    with sqlite3.connect(path) as conn:
+        conn.execute("ALTER TABLE person_title DROP COLUMN abandoned")
+    conn.close()
+
+    create_app(settings, scheduler=False)
+    with new_session() as session:
+        got = {
+            t.name: (pt.status, pt.archived, pt.abandoned)
+            for t, pt in session.execute(select(Title, PersonTitle).join(PersonTitle)).all()
+        }
+    assert got == {
+        "Annoncee rangee en cours": ("VU", False, False),
+        "Ancienne terminee": ("TERMINE", False, False),
+        "Ancienne abandonnee": ("EN_COURS", False, True),
+        "Vue sans suite": ("TERMINE", False, False),
+        "Importee sans fiche": ("TERMINE", False, False),
+        "Matrix": ("VU", True, False),  # les films gardent leur archivage
+    }
+    create_app(settings, scheduler=False)  # deuxieme demarrage : l'abandon n'est pas redefait
+    with new_session() as session:
+        assert session.query(PersonTitle).filter_by(abandoned=True).count() == 1
+
+
+# ----- Films : liste "a voir" depuis Decouvrir et depuis le brief -----
+
+
+def test_film_a_voir_depuis_decouvrir(client, tmdb_on):
+    step = discover_answer(client, "FILM", "603", False, later=True)
+    assert step["item"]["externalId"] == "27205"  # le suivant, sans explorer la saga
+    assert step["seen"] == 0
+    assert [(t["name"], t["status"]) for t in listing(client, "FILM", "A_VOIR")] == [("Matrix", "A_VOIR")]
+    assert listing(client, "FILM", "VU") == []
+    # Les series aussi.
+    discover_answer(client, "SERIE", "42", False, later=True)
+    assert [t["name"] for t in listing(client, "SERIE", "A_VOIR")] == ["Serie 42"]
+
+
+def test_film_a_voir_depuis_le_brief(client, session, tmdb_on):
+    from app.sources.local import watch_section
+
+    tmdb_on.get(f"{TMDB}/movie/550").respond(json=movie(550, "Fight Club", 1999))
+    add(client, "FILM", "603", status="VU")
+    section = watch_section(session, NOW.date())
+    assert section.lines == ['Plutot un film ? "Fight Club" (proche de "Matrix", 1999).']
+    assert section.to_dict()["actions"] == [
+        {"line": 0, "type": "wish", "kind": "FILM", "externalId": "550", "name": "Fight Club"}
+    ]
+
+    def wish(external_id, person=ME):
+        r = client.post("/api/media/wishlist", json={"person": person, "kind": "FILM", "externalId": external_id})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    added = wish("550")
+    assert (added["name"], added["status"], added["added"]) == ("Fight Club", "A_VOIR", True)
+    assert [t["name"] for t in listing(client, "FILM", "A_VOIR")] == ["Fight Club"]
+    assert wish("550")["added"] is False  # deja dans la liste
+    assert (wish("603")["status"], wish("603")["added"]) == ("VU", False)  # un film vu ne redevient pas "a voir"
+    assert wish("603", person=WIFE)["status"] == "A_VOIR"  # chacun sa liste
+
+    # Le film est maintenant "a voir" : c'est lui que le brief propose, toujours avec son bouton.
+    section = watch_section(session, NOW.date())
+    assert section.lines[-1].startswith('Plutot un film ? "')
+    assert section.actions[0]["externalId"] in ("550", "603")
 
 
 def test_tache_du_matin(client, settings, monkeypatch, tmdb_on):

@@ -33,7 +33,8 @@ export default {
   deleteHomework: id => client.delete(`/homework/${id}`),
 
   // Series, films et jeux video : kind = 'FILM' | 'SERIE' | 'JEU',
-  // status = 'A_VOIR' | 'EN_COURS' | 'VU' (statut propre a chaque personne)
+  // status = 'A_VOIR' | 'EN_COURS' | 'VU' (statut propre a chaque personne). Series : etat calcule
+  // ('A_VOIR' | 'EN_COURS' | 'VU' | 'TERMINE') ; setStatus n'accepte que 'A_VOIR' (ajouter), 'VU' (tout cocher), null.
   getPersons: () => client.get('/media/persons').then(data),
   getTitles: (person, kind, status) => client.get('/media/titles', { params: { person, kind, status } }).then(data),
   searchTitles: (person, kind, q) => client.get('/media/search', { params: { person, kind, q } }).then(data),
@@ -41,6 +42,12 @@ export default {
     client.post('/media/titles', { person, kind, externalId, status }).then(data),
   getTitle: (id, person) => client.get(`/media/titles/${id}`, { params: { person } }).then(data),
   setStatus: (id, person, status) => client.put(`/media/titles/${id}/status`, { person, status }).then(data),
+  // Series : abandonner (onglet Abandonnees) ou reprendre (l'etat calcule revient)
+  setAbandoned: (id, person, abandoned) =>
+    client.put(`/media/titles/${id}/abandon`, { person, abandoned }).then(data),
+  // Ajoute un titre propose (brief...) a la liste "a voir", sans toucher un titre deja dans la liste
+  addToWishlist: (person, kind, externalId) =>
+    client.post('/media/wishlist', { person, kind, externalId }).then(data),
   setReview: (id, person, review) => client.put(`/media/titles/${id}/review`, { person, ...review }).then(data),
   // Relit les fiches TMDB/IGDB tout de suite (sinon chaque matin a 5h) : un type, ou une fiche
   refreshTitles: kind => client.post('/media/refresh', null, { params: { kind } }).then(data),

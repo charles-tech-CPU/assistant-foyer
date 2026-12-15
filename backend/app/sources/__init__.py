@@ -13,6 +13,9 @@ class Section:
     empty: str = "Rien de prevu."
     # Message si la source n'a pas repondu (le reste du brief est quand meme construit).
     error: str | None = None
+    # Boutons rattaches a une ligne : {"line": index, "type": "wish", "kind", "externalId", "name"}
+    # (ex. ajouter le film propose a sa liste "a voir").
+    actions: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

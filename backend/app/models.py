@@ -78,10 +78,13 @@ class PersonTitle(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     person_id: Mapped[int] = mapped_column(Integer, index=True)
     title_id: Mapped[int] = mapped_column(ForeignKey("title.id"), index=True)
-    status: Mapped[str] = mapped_column(String(10))  # A_VOIR, EN_COURS ou VU
+    # A_VOIR, EN_COURS ou VU ; series : A_VOIR, EN_COURS, VU ou TERMINE, toujours calcule (library.series_state).
+    status: Mapped[str] = mapped_column(String(10))
     rating: Mapped[int] = mapped_column(Integer, nullable=True)  # note personnelle sur 10
     note: Mapped[str] = mapped_column(Text, nullable=True)
-    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)  # films et jeux seulement
+    # Series : abandonnee (seul etat choisi a la main), quel que soit l'etat calcule.
+    abandoned: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 
 
