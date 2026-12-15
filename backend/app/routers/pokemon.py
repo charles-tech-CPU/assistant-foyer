@@ -63,6 +63,15 @@ def list_scores(session: SessionDep, person: Annotated[int, Query()]) -> list[di
     return quiz.scores(session, person)
 
 
+@router.get("/leaderboard", responses={422: {"description": "Mode inconnu"}})
+def leaderboard(session: SessionDep, mode: str | None = None) -> list[dict]:
+    """Classement par points de toutes les personnes du foyer, pour un mode ou tous modes confondus."""
+    try:
+        return quiz.leaderboard(session, mode)
+    except quiz.QuizError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
 @router.post("/rounds", status_code=status.HTTP_201_CREATED, responses={422: {"description": "Partie impossible"}})
 def start_round(body: StartIn, session: SessionDep, now: NowDep) -> dict:
     try:

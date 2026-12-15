@@ -102,6 +102,17 @@
         Trouvés : {{ round.found.length }} / {{ round.question.count }}
         <template v-if="round.wrong"> · erreurs : {{ round.wrong }}</template>
       </p>
+      <!-- "Tous les Pokemon" : partie gardee, progression par generation -->
+      <template v-if="round.saved && !round.finished">
+        <p class="muted small">Partie sauvegardée automatiquement : reviens quand tu veux, tu reprendras ici.</p>
+        <ul class="gens">
+          <li v-for="g in round.byGeneration" :key="g.generation">
+            <span>Gén. {{ g.generation }}</span>
+            <span class="bar" :style="{ '--done': `${(100 * g.found) / g.total}%` }" aria-hidden="true"></span>
+            <span class="muted">{{ g.found }} / {{ g.total }}</span>
+          </li>
+        </ul>
+      </template>
       <ul class="chips">
         <li v-for="p in round.found" :key="p.id" class="chip">{{ p.name }}</li>
       </ul>
@@ -399,4 +410,7 @@ img.silhouette {
   font-size: 14px;
   margin: 0;
 }
+.gens { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
+.gens li { display: grid; grid-template-columns: 64px 1fr 70px; align-items: center; gap: 8px; font-size: 14px; }
+.bar { height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--success) var(--done), var(--surface-2) var(--done)); }
 </style>

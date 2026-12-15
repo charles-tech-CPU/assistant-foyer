@@ -102,6 +102,10 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer   # ~1025 Pok
 | Duel de stats | Deux Pokémon : plus de PV, d'Attaque, plus rapide, plus grand, plus lourd… (jamais d'égalité) | 1 |
 | Évolutions | « En quoi évolue X ? » (toute évolution acceptée) ou « De quel Pokémon évolue X ? » | 4, −1 par indice ou erreur |
 | L'intrus | Quatre Pokémon, trois partagent un type | 2 (−1 si on demande le type commun) |
+| Tous les Pokémon | Citer l'intégralité du Pokédex, toutes générations ; la partie est **gardée** (on la reprend à chaque visite, progression par génération) jusqu'à « J'ai fini » | 1 par Pokémon, comptés au fur et à mesure |
+
+**Classement** (sous les modes) : points de toutes les personnes du foyer, tous modes additionnés ou pour un mode ;
+à égalité de points, même rang (le meilleur record s'affiche d'abord). `GET /api/pokemon/leaderboard?mode=`.
 
 ## Apprentissage
 

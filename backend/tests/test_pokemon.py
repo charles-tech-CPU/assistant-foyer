@@ -142,6 +142,7 @@ def test_statut_et_modes(client, pokedex):
         "compare",
         "evolution",
         "intrus",
+        "tout",
     ]
     assert modes[0]["hints"][0] == {"kind": "image", "label": "Image en couleur"}
 
@@ -419,3 +420,52 @@ def test_import_ligne_de_commande(settings, monkeypatch, tmp_path, mock_http, ca
     out = capsys.readouterr().out
     assert "100 / 100" in out
     assert "100 Pokemon importes." in out
+
+
+def test_tous_les_pokemon_garde_et_repris(client, pokedex, pick):
+    r = start(client, "tout", generation=2)  # la generation choisie ne compte pas : tout le Pokedex
+    assert r["question"]["count"] == 15
+    assert r["saved"] is True
+    assert r["byGeneration"] == [
+        {"generation": 1, "found": 0, "total": 14},
+        {"generation": 2, "found": 0, "total": 1},
+    ]
+    answer(client, r, "Pichu")
+    r = answer(client, r, "Pikachu")
+    assert r["points"] == 2  # acquis tout de suite, sans finir la partie
+    assert scores(client)["tout"] == (2, 1, 2)
+
+    # Plus tard (autre visite) : on reprend la meme partie, pas une nouvelle.
+    again = start(client, "tout")
+    assert again["id"] == r["id"]
+    assert [p["name"] for p in again["found"]] == ["Pichu", "Pikachu"]
+    assert again["byGeneration"][1] == {"generation": 2, "found": 1, "total": 1}
+    r = hint(client, again, "number")
+    assert r["points"] == 1  # un indice coute 1 point
+    assert start(client, "tout", person=WIFE)["id"] != r["id"]  # chacun sa partie
+
+    # "J'ai fini" : la partie est close ; la suivante repart de zero.
+    done = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()
+    assert done["finished"] is True
+    assert start(client, "tout")["found"] == []
+
+
+def test_classement(client, pokedex, pick):
+    assert client.get("/api/pokemon/leaderboard").json() == []
+    r = start(client, "generation", generation=1)
+    for name in ("Pikachu", "Carapuce", "Evoli"):
+        r = answer(client, r, name)
+    client.post(f"/api/pokemon/rounds/{r['id']}/finish")
+    r = start(client, "generation", person=WIFE, generation=1)
+    r = answer(client, r, "Pikachu")
+    client.post(f"/api/pokemon/rounds/{r['id']}/finish")
+    r = start(client, "tout", person=WIFE)
+    answer(client, r, "Pichu")
+    answer(client, r, "Aquali")  # partie gardee, pas finie : ses points comptent deja
+
+    board = client.get("/api/pokemon/leaderboard").json()
+    assert [(b["person"], b["points"], b["rank"]) for b in board] == [(ME, 3, 1), (WIFE, 3, 1)]
+    assert board[0]["best"] == 3  # meme total : le meilleur record d'abord
+    by_mode = client.get("/api/pokemon/leaderboard", params={"mode": "generation"}).json()
+    assert [(b["person"], b["points"], b["rank"]) for b in by_mode] == [(ME, 3, 1), (WIFE, 1, 2)]
+    assert client.get("/api/pokemon/leaderboard", params={"mode": "zz"}).status_code == 422

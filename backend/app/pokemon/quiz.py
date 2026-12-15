@@ -143,7 +143,16 @@ MODES = {
         "base": 2,
         "hints": ["types"],
     },
+    "tout": {
+        "label": "Tous les Pokémon",
+        "description": "Le Pokédex complet, toutes générations : cite-les tous ! La partie est gardée, "
+        "tu la reprends quand tu veux.",
+        "kind": "list",
+        "hints": ["number", "silhouette"],
+    },
 }
+# Modes au long cours : la partie reste ouverte (reprise a chaque visite), ses points comptent au fur et a mesure.
+SAVED_MODES = {"tout"}
 # Le numero vers le nom : a la place, il faut donner un numero (plus grand / plus petit) avec 5 essais.
 NUMBER_MAX_WRONG = 5
 
@@ -381,6 +390,12 @@ def _question_intrus(session: Session, generation: int | None, **_) -> dict:
     return _new_state(question, [intruder.id], choice=str(intruder.id), shared=shared)
 
 
+def _question_tout(session: Session, generation: int | None, **_) -> dict:
+    answer = [p.id for p in _pool(session, None)]  # toujours tout le Pokedex, quelle que soit la generation
+    question = {"prompt": "Cite tous les Pokémon du Pokédex, toutes générations confondues !", "count": len(answer)}
+    return _new_state(question, answer)
+
+
 QUESTIONS = {
     "qui": _question_qui,
     "types": _question_types,
@@ -391,6 +406,7 @@ QUESTIONS = {
     "compare": _question_compare,
     "evolution": _question_evolution,
     "intrus": _question_intrus,
+    "tout": _question_tout,
 }
 
 
@@ -414,6 +430,14 @@ def start(
 ) -> QuizRound:
     if mode not in MODES:
         raise QuizError(f"Mode inconnu : {mode}")
+    if mode in SAVED_MODES:
+        ongoing = session.scalars(
+            select(QuizRound)
+            .where(QuizRound.person_id == person, QuizRound.mode == mode, QuizRound.finished.is_(False))
+            .order_by(QuizRound.id.desc())
+        ).first()
+        if ongoing is not None:
+            return ongoing  # on reprend ou on en etait
     state = QUESTIONS[mode](session, generation, now=now, type_=type_)
     round_ = QuizRound(person_id=person, mode=mode, points=0, finished=False, started_at=now.replace(tzinfo=None))
     _save(round_, state)
@@ -472,6 +496,8 @@ def answer(session: Session, round_: QuizRound, value: str, now: datetime) -> No
             _answer_list(session, round_, state, value, now)
     else:
         _answer_single(session, round_, state, value, now)
+    if round_.mode in SAVED_MODES and not round_.finished:
+        round_.points = max(0, _list_points(state))  # points acquis au fur et a mesure
     _save(round_, state)
     session.commit()
 
@@ -567,6 +593,8 @@ def hint(session: Session, round_: QuizRound, kind: str) -> None:
     else:
         target = pokemons[state["answer"][0]]
     state["hints"].append({"kind": kind, "label": HINTS[kind], "value": _hint_value(kind, target, state)})
+    if round_.mode in SAVED_MODES:
+        round_.points = max(0, _list_points(state))
     _save(round_, state)
     session.commit()
 
@@ -630,14 +658,34 @@ def view(session: Session, round_: QuizRound) -> dict:
         if round_.mode == "intrus":  # les types se devoilent a la fin
             choices = [{**c, "types": types_fr(pokemons[int(c["key"])])} for c in state["question"]["choices"]]
             result["question"] = {**state["question"], "choices": choices}
+    if round_.mode in SAVED_MODES:
+        result["saved"] = True
+        result["byGeneration"] = _by_generation(session, state)
     return result
+
+
+def _by_generation(session: Session, state: dict) -> list[dict]:
+    """Progression par generation dans le mode "Tous les Pokemon"."""
+    found = set(state["found"])
+    totals: dict[int, list[int]] = {}
+    for p_id, gen in session.execute(select(Pokemon.id, Pokemon.generation)).all():
+        if p_id in state["answer"] or not state["answer"]:
+            counts = totals.setdefault(gen, [0, 0])
+            counts[1] += 1
+            counts[0] += p_id in found
+    return [{"generation": g, "found": f, "total": t} for g, (f, t) in sorted(totals.items())]
+
+
+def _counted():
+    """Parties qui comptent : terminees, ou en cours dans un mode au long cours (points deja acquis)."""
+    return (QuizRound.finished.is_(True)) | (QuizRound.mode.in_(SAVED_MODES))
 
 
 def scores(session: Session, person: int) -> list[dict]:
     """Par mode : points cumules, parties jouees, meilleure partie."""
     rows = session.execute(
         select(QuizRound.mode, func.sum(QuizRound.points), func.count(), func.max(QuizRound.points))
-        .where(QuizRound.person_id == person, QuizRound.finished.is_(True))
+        .where(QuizRound.person_id == person, _counted())
         .group_by(QuizRound.mode)
     ).all()
     by_mode = {r[0]: r for r in rows}
@@ -651,3 +699,28 @@ def scores(session: Session, person: int) -> list[dict]:
         }
         for key, m in MODES.items()
     ]
+
+
+def leaderboard(session: Session, mode: str | None = None) -> list[dict]:
+    """
+    Classement par points, toutes personnes du foyer confondues : pour un mode, ou tous modes additionnes.
+    A egalite de points, le meilleur record puis le moins de parties passent devant.
+    """
+    if mode is not None and mode not in MODES:
+        raise QuizError(f"Mode inconnu : {mode}")
+    query = select(QuizRound.person_id, func.sum(QuizRound.points), func.count(), func.max(QuizRound.points)).where(
+        _counted()
+    )
+    if mode:
+        query = query.where(QuizRound.mode == mode)
+    rows = session.execute(query.group_by(QuizRound.person_id)).all()
+    ranked = sorted(
+        ({"person": r[0], "points": int(r[1] or 0), "played": int(r[2]), "best": int(r[3] or 0)} for r in rows),
+        key=lambda r: (-r["points"], -r["best"], r["played"], r["person"]),
+    )
+    rank, previous = 0, None
+    for i, row in enumerate(ranked, start=1):
+        if row["points"] != previous:
+            rank, previous = i, row["points"]
+        row["rank"] = rank  # ex-aequo : meme rang
+    return ranked

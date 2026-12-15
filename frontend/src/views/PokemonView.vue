@@ -49,6 +49,26 @@
           <span class="mode-score">{{ scoreText(m.key) }}</span>
         </button>
       </div>
+
+      <section class="card board" aria-label="Classement">
+        <div class="board-head">
+          <h3>🏆 Classement</h3>
+          <label class="sr-only" for="board-mode">Mode du classement</label>
+          <select id="board-mode" v-model="boardMode">
+            <option :value="null">Tous les modes</option>
+            <option v-for="m in modes" :key="m.key" :value="m.key">{{ m.label }}</option>
+          </select>
+        </div>
+        <p v-if="!board.length" class="muted">Personne n'a encore marqué de points ici.</p>
+        <ol v-else class="ranking">
+          <li v-for="row in board" :key="row.person" :class="{ me: row.person === personId }">
+            <span class="rank">{{ MEDALS[row.rank] ?? `${row.rank}.` }}</span>
+            <strong class="who">{{ personName(row.person) }}</strong>
+            <span class="pts">{{ row.points }} pt{{ row.points > 1 ? 's' : '' }}</span>
+            <span class="muted small">{{ row.played }} partie{{ row.played > 1 ? 's' : '' }} · record {{ row.best }}</span>
+          </li>
+        </ol>
+      </section>
     </template>
   </template>
 </template>
@@ -57,7 +77,7 @@
 import { onMounted, ref, watch } from 'vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import QuizRound from '../components/QuizRound.vue'
-import { loadPersons, personId } from '../media'
+import { loadPersons, personId, persons } from '../media'
 import api, { errorMessage } from '../services/api'
 
 const pokedex = ref(null)
@@ -67,6 +87,11 @@ const round = ref(null)
 const generation = ref(null)
 const type = ref(null)
 const busy = ref(false)
+// Classement par points, toutes personnes du foyer confondues (un mode, ou tous)
+const board = ref([])
+const boardMode = ref(null)
+const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' }
+const personName = id => persons.value.find(p => p.id === id)?.firstName ?? `Personne ${id}`
 const error = ref('')
 
 function scoreText(mode) {
@@ -88,7 +113,16 @@ async function call(action, fallback) {
   }
 }
 
+async function loadBoard() {
+  try {
+    board.value = await api.getPokemonLeaderboard(boardMode.value)
+  } catch {
+    board.value = []
+  }
+}
+
 async function loadScores() {
+  void loadBoard()
   if (!personId.value) return
   const rows = await call(() => api.getPokemonScores(personId.value), 'Impossible de lire les scores.')
   if (rows) scores.value = Object.fromEntries(rows.map(r => [r.mode, r]))
@@ -116,7 +150,10 @@ const refresh = () => update(() => api.getPokemonRound(round.value.id), 'Impossi
 
 function backToMenu() {
   round.value = null
+  void loadScores()
 }
+
+watch(boardMode, loadBoard)
 
 // Changer de personne en cours de partie : retour au menu (chacun ses parties et ses scores).
 watch(personId, () => {
@@ -180,6 +217,25 @@ onMounted(async () => {
 .small {
   font-size: 14px;
 }
+.board { margin-top: 18px; }
+.board-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.board-head h3 { margin: 0; }
+.ranking { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.ranking li {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  grid-template-areas: "rank who pts" "rank detail detail";
+  align-items: center;
+  gap: 2px 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.ranking li.me { outline: 2px solid var(--primary); }
+.rank { grid-area: rank; font-size: 24px; text-align: center; }
+.who { grid-area: who; }
+.pts { grid-area: pts; font-weight: 800; color: var(--primary); }
+.ranking .small { grid-area: detail; }
 code {
   background: var(--surface-2);
   padding: 2px 6px;
