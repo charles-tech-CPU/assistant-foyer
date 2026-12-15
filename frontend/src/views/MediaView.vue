@@ -12,10 +12,11 @@
       </router-link>
     </nav>
 
-    <FilmOnboarding
-      v-if="kind === 'FILM' && onboarding"
+    <DiscoverSwipe
+      v-if="discovering"
       :person="personId"
-      @close="stopOnboarding"
+      :kind="kind"
+      @close="stopDiscover"
       @changed="load"
     />
 
@@ -23,9 +24,7 @@
       <label class="sr-only" for="media-search">Rechercher</label>
       <input id="media-search" v-model="query" :placeholder="searchPlaceholder" maxlength="100" />
       <button type="submit" :disabled="searching || !query.trim()">{{ searching ? 'Recherche…' : 'Rechercher' }}</button>
-      <button v-if="kind === 'FILM' && !onboarding" type="button" class="secondary" @click="onboarding = true">
-        Défilement des films
-      </button>
+      <button v-if="!discovering" type="button" class="secondary" @click="discovering = true">Découvrir</button>
     </form>
     <p v-if="searchError" class="error">{{ searchError }}</p>
 
@@ -80,7 +79,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import FilmOnboarding from '../components/FilmOnboarding.vue'
+import DiscoverSwipe from '../components/DiscoverSwipe.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PosterCard from '../components/PosterCard.vue'
 import { KINDS, loadPersons, personId, statusLabel, statusTabs, wishLabel } from '../media'
@@ -104,7 +103,7 @@ const searching = ref(false)
 const searchError = ref('')
 const adding = ref(null)
 
-const onboarding = ref(false)
+const discovering = ref(false)
 
 const searchPlaceholder = computed(() => ({
   FILM: 'Chercher un film…',
@@ -167,15 +166,16 @@ async function add(result, newStatus) {
   }
 }
 
-// Premier passage sur l'onglet Films : le defilement s'ouvre tout seul (une fois par personne).
-const onboardingKey = () => `films-onboarding-${personId.value}`
-async function maybeStartOnboarding() {
-  if (kind.value !== 'FILM' || !personId.value || localStorage.getItem(onboardingKey())) return
-  localStorage.setItem(onboardingKey(), 'propose')
-  onboarding.value = true
+// "Decouvrir" a la demande sur chaque onglet ; au premier passage sur l'onglet Films, il s'ouvre tout seul
+// (une fois par personne et par appareil).
+const firstVisitKey = () => `films-onboarding-${personId.value}`
+function maybeDiscoverFilms() {
+  if (kind.value !== 'FILM' || !personId.value || localStorage.getItem(firstVisitKey())) return
+  localStorage.setItem(firstVisitKey(), 'propose')
+  discovering.value = true
 }
-function stopOnboarding() {
-  onboarding.value = false
+function stopDiscover() {
+  discovering.value = false
   load()
 }
 
@@ -184,8 +184,8 @@ watch([kind, status, personId], () => {
   load()
 })
 watch([kind, personId], () => {
-  onboarding.value = false
-  maybeStartOnboarding()
+  discovering.value = false
+  maybeDiscoverFilms()
 })
 
 onMounted(async () => {
@@ -196,7 +196,7 @@ onMounted(async () => {
     return
   }
   load()
-  maybeStartOnboarding()
+  maybeDiscoverFilms()
 })
 </script>
 

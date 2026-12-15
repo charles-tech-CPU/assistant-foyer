@@ -48,7 +48,7 @@ class ChatMessage(Base):
 
 class Title(Base):
     """
-    Un film, une serie ou un jeu du catalogue du foyer, partage par tous. La fiche TMDB/RAWG est gardee
+    Un film, une serie ou un jeu du catalogue du foyer, partage par tous. La fiche TMDB/IGDB est gardee
     en JSON (data) et relue de temps en temps ; source "manual" = titre importe que TMDB n'a pas trouve.
     """
 
@@ -57,7 +57,7 @@ class Title(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = mapped_column(String(10), index=True)  # FILM, SERIE ou JEU
-    source: Mapped[str] = mapped_column(String(10))  # tmdb, rawg ou manual
+    source: Mapped[str] = mapped_column(String(10))  # tmdb, igdb, manual (ou rawg : anciens jeux)
     external_id: Mapped[str] = mapped_column(String(20), nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     year: Mapped[int] = mapped_column(Integer, nullable=True)
@@ -97,18 +97,19 @@ class EpisodeView(Base):
     seen_at: Mapped[datetime] = mapped_column(DateTime)
 
 
-class FilmSwipe(Base):
+class DiscoverSwipe(Base):
     """
-    Reponse "vu" / "pas vu" a un film propose par le defilement des films : jamais repropose.
-    related : films proches (suite, meme licence, recommandations TMDB), proposes en priorite apres un "vu".
+    Reponse "vu" / "pas vu" a un titre propose par "Decouvrir" (film, serie ou jeu) : jamais repropose.
+    related : titres proches (meme saga ou licence, recommandations), proposes en priorite apres un "vu".
     """
 
-    __tablename__ = "film_swipe"
-    __table_args__ = (UniqueConstraint("person_id", "tmdb_id"),)
+    __tablename__ = "discover_swipe"
+    __table_args__ = (UniqueConstraint("person_id", "kind", "external_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     person_id: Mapped[int] = mapped_column(Integer, index=True)
-    tmdb_id: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(10))  # FILM, SERIE ou JEU
+    external_id: Mapped[str] = mapped_column(String(20))  # id TMDB (films, series) ou IGDB (jeux)
     seen: Mapped[bool] = mapped_column(Boolean)
     related: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime)

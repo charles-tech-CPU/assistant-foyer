@@ -1,15 +1,19 @@
 import re
-from datetime import timedelta
+import sqlite3
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import inspect, select
 
-from app.media import importer, onboarding, rawg
-from app.models import EpisodeView, Title
+from app.db import init_engine, new_session
+from app.media import discover, igdb, importer
+from app.models import DiscoverSwipe, EpisodeView, Title
 from tests.conftest import CAL, NOW
 
 TMDB = "https://api.themoviedb.org/3"
-RAWG = "https://api.rawg.io/api"
+IGDB = "https://api.igdb.com/v4/games"
+TWITCH = "https://id.twitch.tv/oauth2/token"
 ME, WIFE = 1, 2
 KEANU = {"id": 6384, "name": "Keanu Reeves", "character": "Neo", "profile_path": "/k.jpg"}
 
@@ -104,18 +108,22 @@ def series(tmdb_id: int, name: str, year: int, **extra) -> dict:
 
 @pytest.fixture(autouse=True)
 def empty_cache():
-    onboarding._popular.clear()
+    discover._popular.clear()
+    igdb.forget_token()
 
 
 @pytest.fixture
 def tmdb_on(settings, mock_http):
     settings.tmdb_api_key = "cle-v3"
-    settings.rawg_api_key = "cle-rawg"
     TV_OVERRIDES.clear()
     mock_http.get(f"{TMDB}/movie/603").respond(json=MATRIX)
     mock_http.get(f"{TMDB}/collection/2344").respond(json={"parts": PARTS})
     mock_http.get(f"{TMDB}/movie/popular", params={"page": "1"}).respond(json={"results": POPULAR})
     mock_http.get(f"{TMDB}/movie/popular", params={"page": "2"}).respond(json={"results": []})
+    mock_http.get(f"{TMDB}/tv/popular", params={"page": "1"}).respond(
+        json={"results": [{"id": 42, "name": "Serie 42", "first_air_date": "2020-01-10", "genre_ids": [18]}]}
+    )
+    mock_http.get(f"{TMDB}/tv/popular", params={"page": "2"}).respond(json={"results": []})
     mock_http.get(host="api.themoviedb.org", path__regex=r"^/3/tv/\d+$").mock(side_effect=_tv_details)
     return mock_http
 
@@ -282,46 +290,70 @@ def test_fiche_relue_quand_elle_est_ancienne(client, clock, tmdb_on):
     )
 
 
-def test_defilement_des_films(client, tmdb_on):
-    def answer(tmdb_id, seen):
-        r = client.post("/api/media/onboarding", json={"person": ME, "tmdbId": tmdb_id, "seen": seen})
-        assert r.status_code == 200, r.text
-        return r.json()
+def discover_next(client, kind, person=ME):
+    r = client.get("/api/media/discover/next", params={"person": person, "kind": kind})
+    assert r.status_code == 200, r.text
+    return r.json()
 
-    start = client.get("/api/media/onboarding/next", params={"person": ME}).json()
+
+def discover_answer(client, kind, external_id, seen, person=ME):
+    body = {"person": person, "kind": kind, "externalId": external_id, "seen": seen}
+    r = client.post("/api/media/discover", json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_decouvrir_des_films(client, tmdb_on):
+    def answer(tmdb_id, seen):
+        return discover_answer(client, "FILM", tmdb_id, seen)
+
+    start = discover_next(client, "FILM")
     assert start["answered"] == 0
-    assert start["film"]["externalId"] == "603"  # le plus populaire
-    assert start["film"]["reason"] is None
+    assert start["item"]["externalId"] == "603"  # le plus populaire
+    assert start["item"]["reason"] is None
 
     # Vu -> on enchaine sur la saga, dans l'ordre de sortie, puis les recommandations TMDB.
     step = answer("603", True)
-    assert step["film"]["externalId"] == "604"
-    assert step["film"]["reason"] == "Même saga que « Matrix »"
-    assert answer("604", False)["film"]["externalId"] == "605"
+    assert step["item"]["externalId"] == "604"
+    assert step["item"]["reason"] == "Même saga que « Matrix »"
+    assert answer("604", False)["item"]["externalId"] == "605"
     step = answer("605", False)
-    assert step["film"]["externalId"] == "550"
-    assert step["film"]["reason"] == "Proche de « Matrix »"
+    assert step["item"]["externalId"] == "550"
+    assert step["item"]["reason"] == "Proche de « Matrix »"
     step = answer("550", False)
-    assert step["film"]["externalId"] == "27205"  # retour a la popularite, Matrix deja repondu
-    assert step["film"]["reason"] is None
+    assert step["item"]["externalId"] == "27205"  # retour a la popularite, Matrix deja repondu
+    assert step["item"]["reason"] is None
     assert step["answered"] == 4
     assert step["seen"] == 1
     assert [t["name"] for t in listing(client, "FILM", "VU")] == ["Matrix"]
 
     answer("27205", False)
     answer("862", False)
-    assert client.get("/api/media/onboarding/next", params={"person": ME}).json()["film"] is None
-    # Chacun son defilement.
-    assert client.get("/api/media/onboarding/next", params={"person": WIFE}).json()["film"]["externalId"] == "603"
+    assert discover_next(client, "FILM")["item"] is None
+    # Chacun son defilement, et chaque type le sien.
+    assert discover_next(client, "FILM", person=WIFE)["item"]["externalId"] == "603"
+    series_step = discover_next(client, "SERIE")
+    assert (series_step["answered"], series_step["item"]["externalId"]) == (0, "42")
 
 
 def test_films_deja_dans_la_liste_pas_reproposes(client, tmdb_on):
     add(client, "FILM", "603", status="A_VOIR")
     tmdb_on.get(f"{TMDB}/collection/2344").respond(500)
-    assert client.get("/api/media/onboarding/next", params={"person": ME}).json()["film"]["externalId"] == "27205"
+    assert discover_next(client, "FILM")["item"]["externalId"] == "27205"
     # Saga illisible : on se rabat sur les recommandations.
-    step = client.post("/api/media/onboarding", json={"person": ME, "tmdbId": "603", "seen": True}).json()
-    assert step["film"]["externalId"] == "550"
+    assert discover_answer(client, "FILM", "603", True)["item"]["externalId"] == "550"
+
+
+def test_decouvrir_des_series(client, tmdb_on):
+    start = discover_next(client, "SERIE")
+    assert start["item"]["externalId"] == "42"
+    assert start["item"]["typeLabel"] == "Série"
+    step = discover_answer(client, "SERIE", "42", True)
+    # Pas de saga chez TMDB pour les series : directement les recommandations.
+    assert step["item"]["externalId"] == "77"
+    assert step["item"]["reason"] == "Proche de « Serie 42 »"
+    assert [t["name"] for t in listing(client, "SERIE", "VU")] == ["Serie 42"]
+    assert discover_answer(client, "SERIE", "77", False)["item"] is None
 
 
 def test_sans_cle_ou_source_en_panne(client, settings, mock_http):
@@ -330,7 +362,10 @@ def test_sans_cle_ou_source_en_panne(client, settings, mock_http):
     assert r.status_code == 503
     assert r.json()["detail"] == "Recherche TMDB non configurée (clé API manquante)."
     assert client.get("/api/media/search", params={**params, "kind": "JEU"}).status_code == 503
-    assert client.get("/api/media/onboarding/next", params={"person": ME}).status_code == 503
+    assert client.get("/api/media/discover/next", params={"person": ME, "kind": "FILM"}).status_code == 503
+    r = client.get("/api/media/discover/next", params={"person": ME, "kind": "JEU"})
+    assert r.status_code == 503
+    assert r.json()["detail"] == "Recherche IGDB non configurée (clé API manquante)."
 
     settings.tmdb_api_key = "k"
     mock_http.get(f"{TMDB}/search/movie").respond(500)
@@ -341,48 +376,181 @@ def test_sans_cle_ou_source_en_panne(client, settings, mock_http):
     assert listing(client, "FILM", "VU") == []
 
 
-def test_jeux_et_licences(client, tmdb_on):
-    tmdb_on.get(f"{RAWG}/games", params={"search": "assassin"}).respond(
-        json={"results": [{"id": 5, "name": "Assassin's Creed II", "released": "2009-11-17", "background_image": "i"}]}
-    )
-    tmdb_on.get(f"{RAWG}/games/5").respond(
-        json={
-            "id": 5,
-            "name": "Assassin's Creed II",
-            "released": "2009-11-17",
-            "background_image": "i",
-            "description_raw": "Ezio",
-            "genres": [{"name": "Action"}],
-            "tags": [{"name": "Open World", "language": "eng"}, {"name": "Открытый мир", "language": "rus"}],
-            "platforms": [{"platform": {"name": "PC"}}],
-            "developers": [{"name": "Ubisoft Montreal"}],
-        }
-    )
-    tmdb_on.get(f"{RAWG}/games/5/game-series").respond(
-        json={
-            "results": [
-                {"id": 3, "name": "Assassin's Creed", "released": "2007-11-13"},
-                {"id": 9, "name": "Assassin's Creed: Unity", "released": "2014-11-11"},
-            ]
-        }
-    )
+def game(game_id: int, name: str, year: int, **extra) -> dict:
+    stamp = int(datetime(year, 11, 17, tzinfo=UTC).timestamp())
+    return {"id": game_id, "name": name, "cover": {"image_id": f"c{game_id}"}, "first_release_date": stamp, **extra}
+
+
+AC2 = game(
+    5,
+    "Assassin's Creed II",
+    2009,
+    summary="Ezio",
+    genres=[{"name": "Adventure"}],
+    themes=[{"name": "Historical"}, {"name": "Open world"}],
+    platforms=[{"name": "PC"}, {"name": "PlayStation 3"}],
+    involved_companies=[
+        {"developer": True, "company": {"name": "Ubisoft Montreal"}},
+        {"developer": False, "company": {"name": "Ubisoft"}},
+    ],
+    franchises=[{"id": 7, "name": "Assassin's Creed"}],
+    collections=[{"id": 9, "name": "Assassin's Creed (serie)"}],
+    videos=[{"video_id": "yt-ac2"}],
+    similar_games=[game(20, "Prince of Persia", 2003), game(3, "Assassin's Creed", 2007)],
+)
+SAGA = [game(3, "Assassin's Creed", 2007), game(9, "Assassin's Creed Unity", 2014)]
+TOP_GAMES = [AC2, game(30, "Minecraft", 2011), {"id": 40, "name": "Tetris"}]
+
+
+def _igdb(request: httpx.Request) -> httpx.Response:
+    """Faux IGDB : repond selon la requete Apicalypse."""
+    body = request.content.decode()
+    assert request.headers["Client-ID"] == "client-igdb"
+    assert request.headers["Authorization"] == "Bearer jeton-1"
+    if body.startswith('search "assassin"'):
+        return httpx.Response(200, json=[{k: AC2[k] for k in ("id", "name", "cover", "first_release_date")}])
+    if "where id = 5;" in body:
+        return httpx.Response(200, json=[AC2])
+    if "where id = 404;" in body:
+        return httpx.Response(200, json=[])
+    if "franchises = (7) | collections = (9)" in body and "id != 5" in body:
+        return httpx.Response(200, json=SAGA)
+    if "sort total_rating_count desc" in body:
+        return httpx.Response(200, json=TOP_GAMES if "offset 0;" in body else [])
+    return httpx.Response(400, json=[{"title": "Syntax Error", "body": body}])
+
+
+@pytest.fixture
+def igdb_on(settings, tmdb_on):
+    settings.igdb_client_id = "client-igdb"
+    settings.igdb_client_secret = "secret-igdb"
+    tmdb_on.post(TWITCH).respond(json={"access_token": "jeton-1", "expires_in": 5000000, "token_type": "bearer"})
+    tmdb_on.post(IGDB).mock(side_effect=_igdb)
+    return tmdb_on
+
+
+def test_jeux_et_licences(client, igdb_on):
     found = client.get("/api/media/search", params={"person": ME, "kind": "JEU", "q": "assassin"}).json()
-    assert found[0]["typeLabel"] == "Jeu vidéo"
-    assert found[0]["externalId"] == "5"
+    assert found[0] == {
+        "kind": "JEU",
+        "source": "igdb",
+        "externalId": "5",
+        "name": "Assassin's Creed II",
+        "year": 2009,
+        "posterUrl": "https://images.igdb.com/igdb/image/upload/t_cover_big/c5.jpg",
+        "typeLabel": "Jeu vidéo",
+        "titleId": None,
+        "status": None,
+    }
     fiche = add(client, "JEU", "5", status="EN_COURS")
     assert fiche["franchise"] == "Assassin's Creed"
-    assert fiche["platforms"] == ["PC"]
-    assert fiche["themes"] == ["Open World"]
-    assert [r["name"] for r in fiche["recommendations"]] == ["Assassin's Creed", "Assassin's Creed: Unity"]
+    assert fiche["releaseDate"] == "2009-11-17"
+    assert fiche["overview"] == "Ezio"
+    assert fiche["platforms"] == ["PC", "PlayStation 3"]
+    assert fiche["developers"] == ["Ubisoft Montreal"]
+    assert fiche["themes"] == ["Historical", "Open world"]
+    assert fiche["trailer"] == "https://www.youtube.com/watch?v=yt-ac2"
+    # La licence d'abord (du plus ancien au plus recent), puis les jeux similaires, sans doublon.
+    assert [r["name"] for r in fiche["recommendations"]] == [
+        "Assassin's Creed",
+        "Assassin's Creed Unity",
+        "Prince of Persia",
+    ]
     assert listing(client, "JEU", "EN_COURS")[0]["franchise"] == "Assassin's Creed"
+    # Un seul jeton Twitch pour toutes les requetes.
+    assert len([c for c in igdb_on.calls if c.request.url.host == "id.twitch.tv"]) == 1
 
 
-def test_nom_de_licence():
-    zelda = {"id": 2, "name": "Zelda II", "released": "1987-01-14"}
-    botw = {"id": 8, "name": "The Legend of Zelda: Breath of the Wild", "released": "2017-03-03"}
-    first = {"id": 1, "name": "The Legend of Zelda", "released": "1986-02-21"}
-    assert rawg.franchise(botw, [zelda, first]) == {"key": "1", "name": "The Legend of Zelda"}
-    assert rawg.franchise(botw, []) is None
+def test_jeu_introuvable(client, igdb_on):
+    r = client.post("/api/media/titles", json={"person": ME, "kind": "JEU", "externalId": "404", "status": "VU"})
+    assert r.status_code == 502
+    r = client.post("/api/media/titles", json={"person": ME, "kind": "JEU", "externalId": "abc", "status": "VU"})
+    assert r.status_code == 502
+
+
+def test_decouvrir_des_jeux(client, igdb_on):
+    assert discover_next(client, "JEU")["item"]["externalId"] == "5"  # le plus note
+    step = discover_answer(client, "JEU", "5", True)
+    assert step["item"]["externalId"] == "3"
+    assert step["item"]["reason"] == "Même licence que « Assassin's Creed II »"
+    assert discover_answer(client, "JEU", "3", False)["item"]["externalId"] == "9"
+    step = discover_answer(client, "JEU", "9", False)
+    assert step["item"]["externalId"] == "20"
+    assert step["item"]["reason"] == "Proche de « Assassin's Creed II »"
+    step = discover_answer(client, "JEU", "20", False)
+    assert step["item"]["externalId"] == "30"
+    assert step["item"]["reason"] is None
+    assert (step["answered"], step["seen"]) == (4, 1)
+    # Joue = en cours, pas termine.
+    assert [t["name"] for t in listing(client, "JEU", "EN_COURS")] == ["Assassin's Creed II"]
+    assert listing(client, "JEU", "VU") == []
+    step = discover_answer(client, "JEU", "30", False)
+    assert step["item"] == {**igdb.summary(TOP_GAMES[2]), "reason": None}  # sans jaquette ni date
+    assert discover_answer(client, "JEU", "40", False)["item"] is None
+
+
+def test_jeton_igdb_expire(client, igdb_on):
+    """IGDB refuse un jeton (expire, revoque) : il est redemande une fois, puis la requete repart."""
+    tokens = iter(["jeton-0", "jeton-1", "jeton-2"])
+    igdb_on.post(TWITCH).mock(
+        side_effect=lambda r: httpx.Response(200, json={"access_token": next(tokens), "expires_in": 5000000})
+    )
+
+    def games(request: httpx.Request) -> httpx.Response:
+        if request.headers["Authorization"] == "Bearer jeton-0":
+            return httpx.Response(401)
+        return _igdb(request)
+
+    igdb_on.post(IGDB).mock(side_effect=games)
+    found = client.get("/api/media/search", params={"person": ME, "kind": "JEU", "q": "assassin"})
+    assert found.status_code == 200
+    assert found.json()[0]["externalId"] == "5"
+
+    # Un refus persistant n'est pas retente en boucle.
+    igdb_on.post(IGDB).respond(401)
+    assert client.get("/api/media/search", params={"person": ME, "kind": "JEU", "q": "x"}).status_code == 502
+
+
+def test_licence_igdb():
+    assert igdb.franchise(AC2) == {"key": "f7", "name": "Assassin's Creed"}
+    assert igdb.franchise({"collections": [{"id": 9, "name": "Zelda"}]}) == {"key": "c9", "name": "Zelda"}
+    assert igdb.franchise({}) is None
+
+
+def test_ancien_defilement_des_films_repris(tmp_path):
+    """Les reponses de l'ancienne table film_swipe passent dans discover_swipe au demarrage."""
+    path = tmp_path / "ancienne.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "CREATE TABLE film_swipe (id INTEGER PRIMARY KEY, person_id INTEGER, tmdb_id VARCHAR(20), "
+            "seen BOOLEAN, related TEXT, created_at DATETIME)"
+        )
+        conn.execute("INSERT INTO film_swipe VALUES (1, 1, '603', 1, '[]', '2027-01-18 20:00:00')")
+    conn.close()
+    engine = init_engine(f"sqlite:///{path}")
+    with new_session() as session:
+        swipes = session.scalars(select(DiscoverSwipe)).all()
+        assert [(s.person_id, s.kind, s.external_id, s.seen) for s in swipes] == [(1, "FILM", "603", True)]
+    assert not inspect(engine).has_table("film_swipe")
+    engine.dispose()
+    init_engine(f"sqlite:///{path}").dispose()  # deuxieme demarrage : rien a reprendre
+
+
+def test_ancienne_fiche_rawg_gardee(client, session):
+    """Un jeu ajoute du temps de RAWG garde sa fiche : elle n'est plus relue."""
+    old = Title(
+        kind="JEU",
+        source="rawg",
+        external_id="5",
+        name="Ancien jeu",
+        data='{"overview": "garde"}',
+        fetched_at=NOW.replace(tzinfo=None) - timedelta(days=60),
+        created_at=NOW.replace(tzinfo=None),
+    )
+    session.add(old)
+    session.commit()
+    fiche = client.get(f"/api/media/titles/{old.id}", params={"person": ME}).json()
+    assert fiche["overview"] == "garde"
 
 
 def test_personnes_du_foyer(client, mock_http):

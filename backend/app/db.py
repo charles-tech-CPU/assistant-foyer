@@ -39,6 +39,16 @@ def _add_missing_columns(engine: Engine) -> None:
     if "intro" not in columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE brief ADD COLUMN intro TEXT"))
+    # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.
+    if inspect(engine).has_table("film_swipe"):
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT OR IGNORE INTO discover_swipe (person_id, kind, external_id, seen, related, created_at) "
+                    "SELECT person_id, 'FILM', tmdb_id, seen, related, created_at FROM film_swipe"
+                )
+            )
+            conn.execute(text("DROP TABLE film_swipe"))
 
 
 def new_session() -> Session:

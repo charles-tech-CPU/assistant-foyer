@@ -44,14 +44,16 @@ class Settings(BaseSettings):
     # Sur le CPU du serveur (~8 tokens/s), une reponse moyenne prend environ 1 minute.
     ollama_timeout_seconds: float = 180.0
 
-    # Series et films (TMDB) et jeux video (RAWG) : cles gratuites, vides = recherche desactivee.
+    # Series et films (TMDB) et jeux video (IGDB) : comptes gratuits, vides = recherche desactivee.
     # TMDB accepte la cle "API" (v3) ou le jeton de lecture (v4, commence par "eyJ").
     tmdb_api_key: str = ""
     tmdb_language: str = "fr-FR"
     # Pays pour la disponibilite sur les plateformes (Netflix, Prime...).
     tmdb_region: str = "FR"
-    rawg_api_key: str = ""
-    # Les fiches sont relues chez TMDB/RAWG quand elles ont plus de N jours (prochain episode, plateformes).
+    # IGDB : application Twitch (dev.twitch.tv), jeton obtenu par le serveur (OAuth2 client credentials).
+    igdb_client_id: str = ""
+    igdb_client_secret: str = ""
+    # Les fiches sont relues chez TMDB/IGDB quand elles ont plus de N jours (prochain episode, plateformes).
     media_refresh_days: int = 7
 
     @property

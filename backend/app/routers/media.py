@@ -1,6 +1,6 @@
 """
-Series, films et jeux video : listes par personne (a voir / en cours / vu), recherche TMDB/RAWG, fiche
-detaillee, episodes, et defilement des films pour le premier remplissage.
+Series, films et jeux video : listes par personne (a voir / en cours / vu), recherche TMDB/IGDB, fiche
+detaillee, episodes, et "Decouvrir" (un titre a la fois, vu / pas vu) pour remplir les listes.
 """
 
 from datetime import datetime
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_http_client, get_now
-from app.media import library, onboarding, rawg, tmdb
+from app.media import discover, igdb, library, tmdb
 from app.models import EpisodeView, PersonTitle, Title
 
 router = APIRouter(prefix="/api/media", tags=["series, films et jeux"])
@@ -31,8 +31,8 @@ Status = Literal["A_VOIR", "EN_COURS", "VU"]
 
 NOT_FOUND = {404: {"description": "Titre introuvable"}}
 SOURCE_DOWN = {
-    502: {"description": "TMDB/RAWG ne repond pas"},
-    503: {"description": "Cle API TMDB/RAWG non configuree"},
+    502: {"description": "TMDB/IGDB ne repond pas"},
+    503: {"description": "Cle API TMDB/IGDB non configuree"},
 }
 
 
@@ -62,10 +62,11 @@ class EpisodesIn(BaseModel):
     seen: bool
 
 
-class SwipeIn(BaseModel):
+class DiscoverIn(BaseModel):
     person: int
-    tmdbId: str = Field(min_length=1, max_length=20)
-    seen: bool
+    kind: Kind
+    externalId: str = Field(min_length=1, max_length=20)
+    seen: bool  # vu / joue
 
 
 def _source_call(call):
@@ -157,9 +158,9 @@ def search(
     kind: Kind,
     q: Annotated[str, Query(min_length=1, max_length=100)],
 ) -> list[dict]:
-    """Recherche chez TMDB (films, series) ou RAWG (jeux) ; indique ceux deja dans la liste de la personne."""
+    """Recherche chez TMDB (films, series) ou IGDB (jeux) ; indique ceux deja dans la liste de la personne."""
     if kind == "JEU":
-        results = [rawg.summary(r) for r in _source_call(lambda: rawg.search(client, settings, q))]
+        results = [igdb.summary(r) for r in _source_call(lambda: igdb.search(client, settings, q))]
     else:
         results = [tmdb.summary(r, kind) for r in _source_call(lambda: tmdb.search(client, settings, kind, q))]
     known = library.statuses_by_ref(session, person, [(r["source"], r["externalId"]) for r in results])
@@ -169,7 +170,7 @@ def search(
 @router.post("/titles", status_code=status.HTTP_201_CREATED, responses=SOURCE_DOWN)
 def add_title(body: AddIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
     """Ajoute un resultat de recherche (ou une recommandation) a la liste de la personne."""
-    source = "rawg" if body.kind == "JEU" else "tmdb"
+    source = discover.source_of(body.kind)
     title = _source_call(
         lambda: library.ensure_title(session, client, settings, body.kind, source, body.externalId, now)
     )
@@ -196,6 +197,7 @@ def detail(
         "themes": data.get("themes", []),
         "spinOff": data.get("spinOff", False),
         "runtime": data.get("runtime"),
+        "releaseDate": data.get("releaseDate"),
         "seasonCount": data.get("seasonCount"),
         "episodeCount": data.get("episodeCount"),
         "statusLabel": data.get("statusLabel"),
@@ -253,19 +255,21 @@ def put_episodes(
     return detail(title_id, session, client, settings, now, body.person)
 
 
-@router.get("/onboarding/next", responses=SOURCE_DOWN)
-def onboarding_next(
-    session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep, person: PersonQuery
+@router.get("/discover/next", responses=SOURCE_DOWN)
+def discover_next(
+    session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep, person: PersonQuery, kind: Kind
 ) -> dict:
-    """Le prochain film a proposer (null quand il n'y en a plus) et le nombre de reponses deja donnees."""
-    film = _source_call(lambda: onboarding.next_film(session, client, settings, person, now.date()))
-    return {"film": film, **onboarding.progress(session, person)}
+    """Le prochain titre a proposer (null quand il n'y en a plus) et le nombre de reponses deja donnees."""
+    item = _source_call(lambda: discover.next_item(session, client, settings, person, kind, now.date()))
+    return {"item": item, **discover.progress(session, person, kind)}
 
 
-@router.post("/onboarding", responses=SOURCE_DOWN)
-def onboarding_answer(
-    body: SwipeIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
+@router.post("/discover", responses=SOURCE_DOWN)
+def discover_answer(
+    body: DiscoverIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
 ) -> dict:
-    """Vu / pas vu, puis le film suivant."""
-    _source_call(lambda: onboarding.swipe(session, client, settings, body.person, body.tmdbId, body.seen, now))
-    return onboarding_next(session, client, settings, now, body.person)
+    """Vu / pas vu (joue / pas joue), puis le titre suivant."""
+    _source_call(
+        lambda: discover.answer(session, client, settings, body.person, body.kind, body.externalId, body.seen, now)
+    )
+    return discover_next(session, client, settings, now, body.person, body.kind)

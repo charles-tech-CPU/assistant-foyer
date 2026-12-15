@@ -8,7 +8,7 @@
 
   <template v-if="title">
     <section class="card hero">
-      <div class="poster" :class="{ wide: title.kind === 'JEU' }">
+      <div class="poster">
         <img v-if="title.posterUrl" :src="title.posterUrl" :alt="`Affiche : ${title.name}`" />
         <span v-else aria-hidden="true">{{ title.kind === 'JEU' ? '🎮' : '🎬' }}</span>
       </div>
@@ -18,6 +18,7 @@
         <p v-if="title.franchise"><strong>Licence :</strong> {{ title.franchise }}</p>
         <p v-if="title.genres.length"><strong>Genre :</strong> {{ title.genres.join(', ') }}</p>
         <p v-if="title.themes.length"><strong>Thèmes :</strong> {{ title.themes.join(', ') }}</p>
+        <p v-if="title.releaseDate"><strong>Sortie :</strong> {{ fullDate(title.releaseDate) }}</p>
         <p v-if="title.platforms.length"><strong>Plateformes :</strong> {{ title.platforms.join(', ') }}</p>
         <p v-if="title.developers.length"><strong>Studio :</strong> {{ title.developers.join(', ') }}</p>
         <p v-if="title.kind !== 'JEU'">
@@ -127,7 +128,7 @@
     </section>
 
     <section v-if="title.recommendations.length" class="card">
-      <h3>{{ title.kind === 'JEU' ? 'Dans la même licence' : 'Dans le même genre' }}</h3>
+      <h3>{{ title.kind === 'JEU' ? 'Même licence et jeux similaires' : 'Dans le même genre' }}</h3>
       <div class="recos">
         <PosterCard
           v-for="r in title.recommendations"
@@ -175,6 +176,10 @@ const facts = computed(() => {
 })
 
 const importedEntries = computed(() => Object.entries(title.value?.imported ?? {}))
+
+function fullDate(iso) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+}
 
 function longDate(iso) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -260,10 +265,6 @@ h3 {
   place-items: center;
   font-size: 48px;
   flex-shrink: 0;
-}
-.poster.wide {
-  width: 280px;
-  aspect-ratio: 16 / 10;
 }
 .poster img {
   width: 100%;

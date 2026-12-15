@@ -20,11 +20,11 @@ Chaque section est construite indépendamment : si une appli ne répond pas, sa 
 Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-foyer) a son propre statut par titre (à voir / en cours / vu, plus archivé), indépendamment des autres.
 
 - Onglets par type (Films / Séries / Jeux vidéo) et par statut ; jeux regroupés par licence.
-- Recherche dans TMDB (films, séries) ou RAWG (jeux) pour ajouter un titre.
-- Fiche : type (spin-off si TMDB le signale par mot-clé), années, saisons et épisodes, genres, thèmes (mots-clés TMDB), acteurs principaux avec les autres titres déjà vus par la personne où ils jouent, plateformes en France (abonnement ou gratuit, d'après TMDB/JustWatch ; sinon « non disponible »), prochain épisode, bande-annonce, recommandations TMDB (ou autres jeux de la licence), note sur 10 et commentaire.
+- Recherche dans TMDB (films, séries) ou IGDB (jeux) pour ajouter un titre.
+- Fiche : type (spin-off si TMDB le signale par mot-clé), années, saisons et épisodes, genres, thèmes (mots-clés TMDB), acteurs principaux avec les autres titres déjà vus par la personne où ils jouent, plateformes en France (abonnement ou gratuit, d'après TMDB/JustWatch ; sinon « non disponible »), prochain épisode, bande-annonce, recommandations TMDB (pour un jeu : date de sortie, plateformes, studio, autres jeux de la licence puis jeux similaires IGDB), note sur 10 et commentaire.
 - Cases par épisode (ou toute une saison) : le statut suit les cases ; une série entièrement vue, sans nouvel épisode annoncé, propose d'être archivée.
-- **Défilement des films** : au premier passage sur l'onglet Films (une fois par personne et par appareil, relançable par un bouton), un film à la fois, « vu » ou « pas vu ». Après un « vu », le suivant est un film de la même saga puis une recommandation TMDB de ce film ; sinon les films populaires. Un film déjà répondu ou déjà dans la liste n'est jamais reproposé.
-- Les fiches sont gardées en base et relues chez TMDB/RAWG quand elles ont plus de `MEDIA_REFRESH_DAYS` jours (si la source ne répond pas, l'ancienne fiche reste).
+- **Découvrir** (bouton sur chaque onglet, à volonté ; s'ouvre aussi seul au premier passage sur l'onglet Films) : un titre à la fois, « vu » / « pas vu » (« joué » / « pas joué » pour les jeux), jusqu'au bouton **Arrêter**. Un « vu » ajoute le titre à la liste « vu » ; un jeu « joué » va dans « en cours ». Après un « vu », le suivant est de la même saga (films TMDB) ou licence (jeux IGDB), puis une recommandation de ce titre (TMDB, ou jeux similaires IGDB) ; sinon les plus populaires (TMDB) ou les plus notés (IGDB). Un titre déjà répondu ou déjà dans la liste n'est jamais reproposé.
+- Les fiches sont gardées en base et relues chez TMDB/IGDB quand elles ont plus de `MEDIA_REFRESH_DAYS` jours (si la source ne répond pas, l'ancienne fiche reste).
 
 ### Import initial des séries
 
@@ -81,7 +81,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs, à définir sur le serveur |
 | `TMDB_API_KEY` | (vide) | clé API TMDB (v3) ou jeton de lecture (v4) ; vide = recherche films/séries désactivée |
 | `TMDB_LANGUAGE`, `TMDB_REGION` | `fr-FR`, `FR` | langue des fiches, pays des plateformes |
-| `RAWG_API_KEY` | (vide) | clé API RAWG ; vide = recherche de jeux désactivée |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | (vide) | application Twitch (dev.twitch.tv/console) donnant accès à IGDB ; le serveur obtient lui-même le jeton (OAuth2 client credentials) ; vide = jeux désactivés |
 | `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche est relue |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
 | `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
@@ -116,7 +116,8 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
       OLLAMA_URL: http://assistant-ollama:11434
       OLLAMA_MODEL: gemma3:4b
       TMDB_API_KEY: ${TMDB_API_KEY}   # dans le .env du serveur, jamais dans le depot
-      RAWG_API_KEY: ${RAWG_API_KEY}
+      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID}
+      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET}
 
 volumes:
   assistant-ollama:
@@ -130,4 +131,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `film_swipe` et la colonne `brief.intro` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises) et la colonne `brief.intro` sont créées automatiquement au démarrage du backend sur une base existante.

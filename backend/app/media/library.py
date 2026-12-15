@@ -1,5 +1,5 @@
 """
-Catalogue et statuts : ajout d'un titre depuis TMDB/RAWG, statut de chaque personne, episodes coches,
+Catalogue et statuts : ajout d'un titre depuis TMDB/IGDB, statut de chaque personne, episodes coches,
 acteurs croises avec les titres deja vus, suggestion d'archiver une serie terminee.
 """
 
@@ -12,14 +12,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.media import rawg, tmdb
+from app.media import igdb, tmdb
 from app.models import EpisodeView, PersonTitle, Title
 
 LOG = logging.getLogger(__name__)
 
 KINDS = ("FILM", "SERIE", "JEU")
 STATUSES = ("A_VOIR", "EN_COURS", "VU")
-# Erreurs attendues quand TMDB/RAWG ne repond pas ou repond de travers.
+REFRESHABLE = ("tmdb", "igdb")
+# Erreurs attendues quand TMDB/IGDB ne repond pas ou repond de travers.
 SOURCE_ERRORS = (httpx.HTTPError, ValueError, KeyError, TypeError)
 
 
@@ -32,8 +33,8 @@ def data_of(title: Title) -> dict:
 
 
 def fetch(client: httpx.Client, settings: Settings, kind: str, source: str, external_id: str, today: date):
-    if source == "rawg":
-        return rawg.details(client, settings, external_id)
+    if source == "igdb":
+        return igdb.details(client, settings, external_id)
     return tmdb.details(client, settings, kind, external_id, today)
 
 
@@ -52,7 +53,7 @@ def _apply(title: Title, base: dict, data: dict, now: datetime) -> None:
 def ensure_title(
     session: Session, client: httpx.Client, settings: Settings, kind: str, source: str, external_id: str, now: datetime
 ) -> Title:
-    """Le titre du catalogue ; s'il n'y est pas encore, sa fiche est lue chez TMDB/RAWG."""
+    """Le titre du catalogue ; s'il n'y est pas encore, sa fiche est lue chez TMDB/IGDB."""
     title = session.scalars(select(Title).where(Title.source == source, Title.external_id == external_id)).first()
     if title:
         return title
@@ -66,7 +67,8 @@ def ensure_title(
 
 def refresh_if_stale(session: Session, client: httpx.Client, settings: Settings, title: Title, now: datetime) -> None:
     """Relit une fiche ancienne (prochain episode, plateformes) ; garde l'ancienne si la source ne repond pas."""
-    if title.source == "manual" or not title.external_id:
+    # "manual" : titre importe sans fiche ; "rawg" : ancienne source des jeux, fiche gardee telle quelle.
+    if title.source not in REFRESHABLE or not title.external_id:
         return
     if title.fetched_at and naive(now) - title.fetched_at < timedelta(days=settings.media_refresh_days):
         return
@@ -197,7 +199,7 @@ def shared_cast(session: Session, person: int, title: Title) -> dict[int, list[s
 
 
 def statuses_by_ref(session: Session, person: int, refs: list[tuple[str, str]]) -> dict[tuple[str, str], dict]:
-    """Pour des resultats TMDB/RAWG : ceux deja au catalogue (id) et le statut de la personne."""
+    """Pour des resultats TMDB/IGDB : ceux deja au catalogue (id) et le statut de la personne."""
     if not refs:
         return {}
     ids = [ext for _, ext in refs]

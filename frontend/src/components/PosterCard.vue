@@ -1,6 +1,6 @@
 <template>
   <component :is="to ? 'router-link' : 'div'" :to="to" class="poster-card">
-    <div class="poster" :class="{ wide: kind === 'JEU' }">
+    <div class="poster">
       <img v-if="posterUrl" :src="posterUrl" :alt="`Affiche : ${name}`" loading="lazy" />
       <span v-else class="placeholder" aria-hidden="true">{{ kind === 'JEU' ? '🎮' : '🎬' }}</span>
     </div>
@@ -45,9 +45,6 @@ const subtitle = computed(() => [props.typeLabel, props.year].filter(Boolean).jo
   border: 1px solid var(--border);
   display: grid;
   place-items: center;
-}
-.poster.wide {
-  aspect-ratio: 16 / 10;
 }
 .poster img {
   width: 100%;

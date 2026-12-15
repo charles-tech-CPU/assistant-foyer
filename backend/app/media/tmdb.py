@@ -1,6 +1,7 @@
 """
-Client TMDB (films et series) : recherche, fiche detaillee ramenee a ce que l'appli affiche, films populaires.
-La disponibilite par plateforme vient de TMDB (donnees JustWatch) : souvent incomplete, d'ou "non disponible".
+Client TMDB (films et series) : recherche, fiche detaillee ramenee a ce que l'appli affiche, titres populaires
+pour "Decouvrir". La disponibilite par plateforme vient de TMDB (donnees JustWatch) : souvent incomplete,
+d'ou "non disponible".
 """
 
 from datetime import date
@@ -85,8 +86,10 @@ def search(client: httpx.Client, settings: Settings, kind: str, query: str, year
     return _get(client, settings, path, **params)["results"]
 
 
-def popular_films(client: httpx.Client, settings: Settings, page: int) -> list[dict]:
-    return _get(client, settings, "/movie/popular", page=page, region=settings.tmdb_region)["results"]
+def popular(client: httpx.Client, settings: Settings, kind: str, page: int) -> list[dict]:
+    if kind == "FILM":
+        return _get(client, settings, "/movie/popular", page=page, region=settings.tmdb_region)["results"]
+    return _get(client, settings, "/tv/popular", page=page)["results"]
 
 
 def collection_parts(client: httpx.Client, settings: Settings, collection_id: int) -> list[dict]:
