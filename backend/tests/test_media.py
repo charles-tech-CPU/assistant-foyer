@@ -586,9 +586,32 @@ def test_suggestion_du_brief(client, tmdb_on, session):
     from app.sources.local import watch_section
 
     assert watch_section(session, NOW.date()).lines == []
-    add(client, "SERIE", "42", person=WIFE)  # "a voir" pour ma femme : propose au foyer
+    # Une serie a decouvrir : "a voir" pour ma femme, personne ne l'a commencee.
+    TV_OVERRIDES[42] = series(
+        42, "Serie 42", 2020, overview="Une histoire de voyage dans le temps.",
+        **{"watch/providers": {"results": {"FR": {"flatrate": [{"provider_name": "Netflix"}]}}}},
+    )  # fmt: skip
+    add(client, "SERIE", "42", person=WIFE)
     add(client, "FILM", "603", status="VU")  # deja vu : pas propose
-    assert watch_section(session, NOW.date()).lines == ['Pourquoi pas la serie "Serie 42" ?']
+    assert watch_section(session, NOW.date()).lines == [
+        'A decouvrir : la serie "Serie 42" (Science-Fiction & Fantastique ; sur Netflix). '
+        "Une histoire de voyage dans le temps."
+    ]
+
+    # Une serie en cours : le prochain episode a voir, pour qui.
+    title_id = add(client, "SERIE", "43")["id"]
+    client.put(f"/api/media/titles/{title_id}/episodes", json={"person": ME, "season": 1, "seen": True})
+    lines = watch_section(session, NOW.date(), {ME: "Charles"}).lines
+    assert lines[0] == 'Pour continuer : la serie "Serie 43" (Charles : saison 2, episode 1, 2 restant(s)).'
+    assert lines[1].startswith('A decouvrir : la serie "Serie 42"')
+
+    # Plus rien "a voir" : une recommandation d'une serie deja commencee ; et un film "a voir".
+    serie_42 = session.query(Title).filter_by(external_id="42").one().id
+    client.put(f"/api/media/titles/{serie_42}/status", json={"person": WIFE, "status": None})
+    add(client, "FILM", "603", person=WIFE)
+    lines = watch_section(session, NOW.date()).lines
+    assert lines[1] == 'A decouvrir : la serie "Dark" (proche de "Serie 43", pas encore dans vos listes).'
+    assert lines[2] == 'Plutot un film ? "Matrix" (sur Netflix, Canal+).'
 
 
 # ----- Import initial des series -----

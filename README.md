@@ -6,14 +6,14 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 
 | Section | Source |
 |---|---|
-| Agenda du jour (rendez-vous restants) | calendrier-foyer `GET /api/events` |
-| Anniversaires (le jour même, ou rappel dans les 7 jours ; section absente sinon) | personnes du foyer, avec l'âge : calendrier-foyer `GET /api/persons` (`birthDate`) ; amis et famille : événements des 7 prochains jours dont le titre contient « anniversaire » (`GET /api/events`), prénom tiré du titre, sans âge, sans doublon avec le foyer |
-| Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`) |
-| Devoirs de l'enfant (en retard, aujourd'hui, demain) | saisis dans l'appli (page **Devoirs**) |
+| Agenda du jour (rendez-vous restants) et aperçu de demain (premier rendez-vous et combien d'autres) | calendrier-foyer `GET /api/events` |
+| Anniversaires (le jour même, ou rappel dans les 7 jours ; sinon toujours le **prochain à venir**, même dans plusieurs mois ; section absente si aucun anniversaire n'est connu) | personnes du foyer, avec l'âge : calendrier-foyer `GET /api/persons` (`birthDate`) ; amis et famille : événements de l'année à venir dont le titre contient « anniversaire » (`GET /api/events`), prénom tiré du titre, sans âge, sans doublon avec le foyer |
+| Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`), avec le programme concret du jour (thème et exercices, `WEEK_PLAN` dans `app/sources/sport.py`) |
+| Devoirs de l'enfant (en retard, aujourd'hui, demain, puis le reste de la semaine) | saisis dans l'appli (page **Devoirs**) |
 | Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie au-delà de son budget ce mois-ci, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts), si `BUDGET_URL` est défini |
 | Résultats à checker | foot-results et lol-results (équipes suivies), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
-| À regarder ce soir | une suggestion par jour parmi les films et séries « à voir » de quelqu'un du foyer |
+| À regarder ce soir | une série **déjà commencée** (prochain épisode à voir, pour qui, plateforme) et une série **à découvrir** (« à voir » que personne n'a commencée, avec genres, plateforme et résumé ; sinon une recommandation TMDB d'une série suivie), plus un film « à voir » ; elles changent chaque jour |
 
 Chaque section est construite indépendamment : si une appli ne répond pas, sa section l'indique et le reste du brief est quand même préparé. Le brief est préparé chaque matin à `BRIEF_TIME` (05:45 par défaut) ; le bouton **Actualiser** en refait un avec les données du moment.
 
@@ -112,7 +112,7 @@ sinon on peut donner l'adresse d'une image ou s'en passer. Un livre est partagé
 
 ## Surprise-moi
 
-Carte en haut du brief : une idée au hasard pour le week-end, parmi une recette de recettes-frigo (recettes perso
+Carte tout en haut de la page du brief, avant le brief : une idée au hasard pour le week-end, parmi une recette de recettes-frigo (recettes perso
 et favoris, `RECIPES_URL`), un film ou une série « à voir » de quelqu'un du foyer, ou une activité simple (liste
 dans `app/surprise.py`). « Une autre idée » relance ; « C'est parti ! » retient l'idée, qui n'est plus proposée
 pendant 30 jours (recettes-frigo ne garde pas ce qui a été cuisiné).

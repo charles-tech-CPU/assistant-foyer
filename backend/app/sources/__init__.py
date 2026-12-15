@@ -24,3 +24,14 @@ def hhmm(value: str | None) -> str:
         return ""
     hours, minutes = value[:5].split(":")
     return f"{int(hours)}h{minutes}"
+
+
+MONTHS = [
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+]  # fmt: skip
+
+
+def day_month(day) -> str:
+    """'12 mars' (sans dependre de la locale du serveur)."""
+    return f"{day.day} {MONTHS[day.month - 1]}"

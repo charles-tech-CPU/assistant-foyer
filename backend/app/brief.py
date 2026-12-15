@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import llm
 from app.config import Settings
 from app.models import Brief
-from app.sources import Section
+from app.sources import MONTHS, Section
 from app.sources.birthdays import birthday_section
 from app.sources.budget import budget_section
 from app.sources.calendar import agenda_section
@@ -70,6 +70,14 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
         section = safe("budget", "Budget", "💶", lambda: budget_section(client, settings.budget_url))
         return [section] if section else []
 
+    def watch() -> Section:
+        """Prenoms pour "saison 2, episode 3 pour Charles" ; sans le calendrier, sans prenom."""
+        try:
+            persons = {p["id"]: p["firstName"] for p in client.get(f"{settings.calendar_url}/api/persons").json()}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            persons = {}
+        return watch_section(session, today, persons)
+
     # TODO etape suivante : resume des mails importants (Gmail, lecture seule) une fois l'OAuth fait.
     return [
         safe("agenda", "Agenda du jour", "📅", lambda: agenda_section(client, settings.calendar_url, now)),
@@ -79,7 +87,7 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
         *budget(),
         safe("results", "Resultats a checker", "🏆", results),
         safe("camera", "Camera (hier)", "📷", lambda: camera_section(client, settings.camera_url, now)),
-        watch_section(session, today),
+        watch(),
     ]
 
 
@@ -119,20 +127,6 @@ def to_dto(brief: Brief, settings: Settings) -> dict:
 
 
 DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
-MONTHS = [
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
-]
 
 
 def day_label(day: date) -> str:

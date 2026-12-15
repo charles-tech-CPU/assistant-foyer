@@ -1,6 +1,6 @@
-"""Rendez-vous restants de la journee, depuis calendrier-foyer."""
+"""Rendez-vous restants de la journee, puis un apercu du lendemain, depuis calendrier-foyer."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import httpx
 
@@ -17,6 +17,15 @@ def agenda_section(client: httpx.Client, base_url: str, now: datetime) -> Sectio
     remaining.sort(key=lambda e: (not e.get("allDay"), e.get("startTime") or ""))
     for e in remaining:
         section.lines.append(_line(e, persons))
+    tomorrow = (now.date() + timedelta(days=1)).isoformat()
+    upcoming = client.get(f"{base_url}/api/events", params={"from": tomorrow, "to": tomorrow}).json()
+    upcoming = sorted(
+        (e for e in upcoming if not e.get("done")), key=lambda e: (not e.get("allDay"), e.get("startTime") or "")
+    )
+    if upcoming:
+        first = _line(upcoming[0], persons)
+        more = f" (+{len(upcoming) - 1} autre{'s' if len(upcoming) > 2 else ''})" if len(upcoming) > 1 else ""
+        section.lines.append(f"Demain : {first}{more}")
     return section
 
 

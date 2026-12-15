@@ -12,8 +12,14 @@ from app.sources.camera import _duration
 from app.sources.sport import sport_section
 from tests.conftest import CAL, CAM, FOOT, LOL, NOW, PARIS, TENNIS
 
+TOMORROW_EVENTS = [
+    {"title": "Piscine", "allDay": False, "startTime": "10:00:00", "done": False},
+    {"title": "Courses", "allDay": False, "startTime": "08:00:00", "done": False},
+]
+
 
 def mock_sources(mock_http):
+    mock_http.get(f"{CAL}/api/events", params={"from": "2027-01-20", "to": "2027-01-20"}).respond(json=TOMORROW_EVENTS)
     mock_http.get(f"{CAL}/api/events").respond(
         json=[
             {"title": "Reunion", "allDay": False, "startTime": "05:00:00", "endTime": "05:30:00", "done": False},
@@ -175,13 +181,17 @@ def test_brief_complet(client, mock_http, session):
         "Toute la journee : Anniversaire de Mamie",
         "12h00 : Appel",
         "17h00 - 17h30 : Dentiste (Cabinet) - Lea",
+        "Demain : 8h00 : Courses (+1 autre)",
     ]
-    assert section(brief, "sport")["lines"] == ["Seance prevue a 18h30."]
+    sport = section(brief, "sport")["lines"]
+    assert sport[:2] == ["Seance prevue a 18h30.", "Au programme : Cardio : footing (35 min)."]  # un mardi
+    assert sport[2].startswith("- ")
     assert section(brief, "homework")["title"] == "Devoirs de Lea"
     assert section(brief, "homework")["lines"] == [
         "En retard - Anglais : Mots",
         "Aujourd'hui - Maths : Fiche 3",
         "Demain - Histoire : Lecon",
+        "Cette semaine : SVT (lundi 25)",
     ]
     assert section(brief, "results")["lines"] == [
         "Foot : Lyon 2-1 Lens (Ligue 1)",
@@ -197,7 +207,7 @@ def test_brief_complet(client, mock_http, session):
         "Le plus long a 14h05 (3 min).",
         "Mouvement la nuit : 2h40.",
     ]
-    assert section(brief, "watch")["lines"] == ['Pourquoi pas la serie "Arcane" ?']
+    assert section(brief, "watch")["lines"] == ['A decouvrir : la serie "Arcane".']
 
     # Deja prepare : renvoye tel quel, sans rappeler les sources.
     calls = mock_http.calls.call_count
@@ -240,7 +250,9 @@ def test_camera_sans_mouvement(client, mock_http):
 
 def test_sport_le_week_end():
     saturday = datetime(2027, 1, 23, 6, 0, tzinfo=PARIS)
-    assert sport_section(saturday, "18:30", "le matin").lines == ["Seance prevue le matin."]
+    lines = sport_section(saturday, "18:30", "le matin").lines
+    assert lines[:2] == ["Seance prevue le matin.", "Au programme : Sortie longue (45 min a 1 h)."]
+    assert all(line.startswith("- ") for line in lines[2:])
 
 
 def test_preparation_planifiee(client, settings, mock_http):
@@ -280,8 +292,14 @@ def test_anniversaires_aujourdhui_bientot_et_hors_fenetre():
         "L'anniversaire de Selome approche (dans 5 jours, 37 ans).",
         "L'anniversaire de Charles approche (dans 7 jours, 42 ans).",
     ]
-    # Hors fenetre seulement : rien a afficher.
-    assert birthday_lines(persons[4:], today) == []
+    # Rien dans les 7 jours : toujours le prochain a venir, meme lointain.
+    assert birthday_lines(persons[4:], today) == [
+        "Prochain anniversaire : Mamie, le 27 janvier, dans 8 jours (77 ans)."
+    ]
+    assert birthday_lines(persons[5:], today) == [
+        "Prochain anniversaire : Papi, le 18 janvier, dans 364 jours (80 ans)."
+    ]
+    assert birthday_lines(persons[6:], today) == []
 
 
 def test_anniversaire_29_fevrier():
@@ -362,12 +380,30 @@ def test_anniversaires_du_calendrier_dans_le_brief(client, mock_http):
         params = request.url.params
         if params["from"] == params["to"]:  # agenda du jour
             return httpx.Response(200, json=[])
-        assert (params["from"], params["to"]) == ("2027-01-19", "2027-01-26")  # les 7 prochains jours
-        return httpx.Response(200, json=[occurrence(10, "Anniversaire Michel", "2027-01-22")])
+        assert (params["from"], params["to"]) == ("2027-01-19", "2028-01-20")  # toute l'annee a venir
+        return httpx.Response(
+            200,
+            json=[
+                occurrence(10, "Anniversaire Michel", "2027-01-22"),
+                occurrence(11, "Anniversaire Anne", "2027-05-02"),  # plus loin : deja un rappel proche
+            ],
+        )
 
     mock_http.get(f"{CAL}/api/events").mock(side_effect=events)
     brief = client.post("/api/brief/regenerate").json()
     assert section(brief, "birthdays")["lines"] == ["L'anniversaire de Michel approche (dans 3 jours)."]
+
+    # Rien dans la semaine : le prochain, meme dans plusieurs mois.
+    mock_http.get(f"{CAL}/api/events").mock(
+        side_effect=lambda r: httpx.Response(
+            200,
+            json=[]
+            if r.url.params["from"] == r.url.params["to"]
+            else [occurrence(11, "Anniversaire Anne", "2027-05-02")],
+        )
+    )
+    brief = client.post("/api/brief/regenerate").json()
+    assert section(brief, "birthdays")["lines"] == ["Prochain anniversaire : Anne, le 2 mai, dans 103 jours."]
 
     # Evenements en panne : les anniversaires du foyer restent annonces.
     mock_http.get(f"{CAL}/api/persons").respond(json=[{"id": 2, "firstName": "Lea", "birthDate": "2012-01-19"}])

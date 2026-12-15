@@ -1,4 +1,6 @@
 <template>
+  <SurpriseCard />
+
   <div class="page-head">
     <div>
       <h2>{{ greeting }}</h2>
@@ -20,14 +22,15 @@
     </p>
   </section>
 
-  <SurpriseCard />
-
   <div v-if="brief" class="sections">
-    <section v-for="s in brief.sections" :key="s.key" class="card">
-      <h3><span aria-hidden="true">{{ s.icon }}</span> {{ s.title }}</h3>
+    <section v-for="s in brief.sections" :key="s.key" class="card" :class="{ wide: WIDE.has(s.key) }">
+      <h3><span aria-hidden="true" class="icon">{{ s.icon }}</span> {{ s.title }}</h3>
       <p v-if="s.error" class="error">{{ s.error }}</p>
       <ul v-else-if="s.lines.length">
-        <li v-for="(line, i) in s.lines" :key="i">{{ line }}</li>
+        <!-- Une ligne qui commence par "- " detaille la precedente (exercices de la seance de sport). -->
+        <li v-for="(line, i) in s.lines" :key="i" :class="{ sub: line.startsWith('- ') }">
+          {{ line.startsWith('- ') ? line.slice(2) : line }}
+        </li>
       </ul>
       <p v-else class="muted">{{ s.empty }}</p>
     </section>
@@ -38,6 +41,9 @@
 import { computed, onMounted, ref } from 'vue'
 import SurpriseCard from '../components/SurpriseCard.vue'
 import api, { errorMessage } from '../services/api'
+
+// Sections au contenu plus long, affichees sur toute la largeur.
+const WIDE = new Set(['agenda', 'sport', 'watch'])
 
 const brief = ref(null)
 const loading = ref(false)
@@ -106,18 +112,36 @@ onMounted(() => run(api.getBrief))
 }
 .sections {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 16px;
   margin-top: 8px;
 }
+.sections .card {
+  padding: 18px 22px;
+  font-size: 17px;
+}
+.sections .card.wide {
+  grid-column: 1 / -1;
+}
 h3 {
-  margin: 0 0 8px;
-  font-size: 18px;
+  margin: 0 0 10px;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.icon {
+  font-size: 24px;
 }
 ul {
   margin: 0;
-  padding-left: 20px;
-  line-height: 1.6;
+  padding-left: 22px;
+  line-height: 1.65;
+}
+li.sub {
+  margin-left: 18px;
+  list-style: circle;
+  color: var(--text-muted);
 }
 p {
   margin: 4px 0;

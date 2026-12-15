@@ -1,7 +1,8 @@
 """
 Anniversaires : ceux des personnes du foyer (calendrier-foyer, champ birthDate, avec l'age) et ceux des amis
 et de la famille saisis comme evenements du calendrier ("Anniversaire Michel", repete chaque annee). Celui du
-jour, et ceux des WINDOW_DAYS prochains jours en rappel. Rien a signaler = pas de section du tout dans le brief.
+jour, et ceux des WINDOW_DAYS prochains jours en rappel ; sinon, toujours le prochain a venir (meme dans des
+mois). Aucun anniversaire connu = pas de section du tout dans le brief.
 """
 
 import logging
@@ -11,11 +12,13 @@ from datetime import date, timedelta
 
 import httpx
 
-from app.sources import Section
+from app.sources import Section, day_month
 
 LOG = logging.getLogger(__name__)
 
 WINDOW_DAYS = 7
+# Jusqu'ou chercher le prochain anniversaire saisi dans le calendrier.
+HORIZON_DAYS = 366
 KEYWORD = "anniversaire"
 # "Anniversaire de Michel (60 ans)" -> "Michel" : mot-cle, "de" / "d'" / "du" eventuel, puis le reste du titre.
 _TITLE = re.compile(r"^\W*anniversaire\b\s*(?:(?:de|du|d['’])\s*)?(?P<rest>.*)$", re.IGNORECASE)
@@ -89,7 +92,13 @@ def _person_entries(persons: list[dict], today: date) -> list[Entry]:
             entries.append((days, name, f"C'est l'anniversaire {_of(name)} aujourd'hui : {age} ans !"))
         elif days <= WINDOW_DAYS:
             entries.append((days, name, f"L'anniversaire {_of(name)} approche ({_when(days)}, {age} ans)."))
+        else:
+            entries.append((days, name, f"{_next(name, day, days)} ({age} ans)."))
     return entries
+
+
+def _next(name: str, day: date, days: int) -> str:
+    return f"Prochain anniversaire : {name}, le {day_month(day)}, dans {days} jours"
 
 
 def _event_entries(events: list[dict], today: date, household: set[str]) -> list[Entry]:
@@ -109,8 +118,12 @@ def _event_entries(events: list[dict], today: date, household: set[str]) -> list
         if key in seen or key in household:
             continue
         seen.add(key)
-        days = (date.fromisoformat(e["date"]) - today).days
-        if not 0 <= days <= WINDOW_DAYS:
+        day = date.fromisoformat(e["date"])
+        days = (day - today).days
+        if days < 0:
+            continue
+        if days > WINDOW_DAYS:
+            entries.append((days, name or title, f"{_next(name or f'« {title} »', day, days)}."))
             continue
         if name:
             line = (
@@ -125,20 +138,25 @@ def _event_entries(events: list[dict], today: date, household: set[str]) -> list
 
 
 def birthday_lines(persons: list[dict], today: date, events: list[dict] | None = None) -> list[str]:
-    """Foyer et calendrier ensemble, du plus proche au plus lointain."""
+    """
+    Foyer et calendrier ensemble, du plus proche au plus lointain : tous ceux des WINDOW_DAYS prochains jours,
+    ou, s'il n'y en a pas, le prochain a venir.
+    """
     household = {_key(p["firstName"]) for p in persons if p.get("firstName")}
     entries = _person_entries(persons, today) + _event_entries(events or [], today, household)
-    return [line for _, _, line in sorted(entries, key=lambda e: (e[0], _key(e[1])))]
+    entries.sort(key=lambda e: (e[0], _key(e[1])))
+    near = [line for days, _, line in entries if days <= WINDOW_DAYS]
+    return near or [line for _, _, line in entries[:1]]
 
 
 def birthday_section(client: httpx.Client, base_url: str, today: date) -> Section | None:
     """
-    La section, ou None s'il n'y a aucun anniversaire aujourd'hui ni dans les WINDOW_DAYS jours. Si les
-    evenements ne repondent pas, ceux du foyer sont quand meme annonces.
+    La section, ou None si aucun anniversaire n'est connu. Si les evenements ne repondent pas, ceux du foyer
+    sont quand meme annonces.
     """
     persons = client.get(f"{base_url}/api/persons").json()
     try:
-        until = today + timedelta(days=WINDOW_DAYS)
+        until = today + timedelta(days=HORIZON_DAYS)
         params = {"from": today.isoformat(), "to": until.isoformat()}
         events = client.get(f"{base_url}/api/events", params=params).json()
     except (httpx.HTTPError, ValueError) as e:

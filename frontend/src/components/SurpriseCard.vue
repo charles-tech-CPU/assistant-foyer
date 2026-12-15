@@ -67,7 +67,7 @@ async function pick() {
 </script>
 
 <style scoped>
-.surprise { margin-bottom: 14px; }
+.surprise { margin: 4px 0 16px; }
 .surprise-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .surprise-head h3 { margin: 0; font-size: 18px; }
 .idea { display: flex; gap: 14px; margin-top: 12px; align-items: center; }
