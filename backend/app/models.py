@@ -258,3 +258,34 @@ class JobOffer(Base):
     local_status: Mapped[str] = mapped_column(String(30), nullable=True)
     local_notes: Mapped[str] = mapped_column(Text, nullable=True)
     synced_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ChildSound(Base):
+    """
+    Un son etudie par l'enfant (parcours personnalise d'Apprendre) : graphie, syllabes, mots et phrases qui
+    l'utilisent. Ajoute depuis la page au fil de l'ecole ; l'ordre d'ajout est l'ordre d'apprentissage.
+    Listes stockees une valeur par ligne.
+    """
+
+    __tablename__ = "child_sound"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grapheme: Mapped[str] = mapped_column(String(20), unique=True)
+    syllables: Mapped[str] = mapped_column(Text, default="")
+    words: Mapped[str] = mapped_column(Text, default="")
+    sentences: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ChildAttempt(Base):
+    """Une reponse de l'enfant a un exercice du parcours personnalise (sert au suivi et a l'adaptation)."""
+
+    __tablename__ = "child_attempt"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    subject: Mapped[str] = mapped_column(String(20))  # francais, maths
+    kind: Mapped[str] = mapped_column(String(30))
+    item: Mapped[str] = mapped_column(String(300))  # syllabe, mot, phrase ou nombre travaille
+    given: Mapped[str] = mapped_column(String(300), default="")
+    correct: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)

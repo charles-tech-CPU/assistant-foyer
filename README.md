@@ -146,9 +146,27 @@ pendant 30 jours (recettes-frigo ne garde pas ce qui a été cuisiné).
 
 Page **Progrès** : résumé de la semaine (lundi → dimanche) de l'enfant (`CHILD_NAME`, retrouvé dans les personnes
 de calendrier-foyer), avec navigation semaine par semaine : devoirs à rendre dans la semaine (faits, pas faits,
-à faire) et quiz Pokémon (parties, points par mode, meilleure partie, écart avec la semaine d'avant). Chaque
-rubrique est une fonction de `SOURCES` dans `app/progress.py` : y ajouter une fonction suffit pour afficher
-plus tard les progrès du module Apprendre.
+à faire), quiz Pokémon (parties, points par mode, meilleure partie, écart avec la semaine d'avant) et parcours
+personnalisé d'Apprendre (réussite en français et en maths par type d'exercice, éléments à revoir). Chaque
+rubrique est une fonction de `SOURCES` dans `app/progress.py` : y ajouter une fonction suffit.
+
+## Apprendre : parcours personnalisé de l'enfant
+
+Carte en tête de la page Apprendre, titrée du prénom `CHILD_NAME` (route `/apprendre/enfant`). Pas de niveaux ni
+de déblocage : les exercices sont tirés du contenu réellement vu, et ce qui a été raté dans les 30 derniers jours
+revient plus souvent (les deux derniers sons ajoutés aussi). Séries de 10 exercices, un à la fois, en grand,
+avec la voix du navigateur (🔊) ; correction du moteur des leçons (majuscules et ponctuation ignorées, une faute
+de frappe tolérée et signalée) avec en plus les accents et traits d'union oubliés signalés.
+
+- **Français** (méthode syllabique, par les sons) : lecture (auto-évaluation « je sais lire » / « pas encore »,
+  puis écoute pour vérifier), écoute (la voix dit une syllabe, choisir la bonne graphie), dictée (syllabe, mot ou
+  phrase courte à écrire), écriture (recopier). Onglet **Sons** : ajouter, modifier ou supprimer un son (graphie,
+  syllabes, mots, phrases) au fil de l'école. Sons préchargés : f, j, r, l, ou, eu.
+- **Maths** (nombres) : chiffres → lettres, lettres → chiffres, nombre dicté à écrire en chiffres, dizaines et
+  unités, et un peu de calcul sans retenue (1 exercice sur 10). Environ six nombres sur dix dans 70-99
+  (soixante-dix, quatre-vingts, quatre-vingt-dix). Orthographe traditionnelle et rectifiée (1990) acceptées.
+- API `/api/learning/child` : `GET` (prénom, sons, bilan de la semaine), `POST /sounds`, `PUT|DELETE /sounds/{id}`,
+  `GET /exercises?subject=francais|maths`, `POST /answers`.
 
 ## Page Emploi (hors navigation)
 
@@ -262,4 +280,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, les colonnes `brief.intro`, `chat_message.data` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, les colonnes `brief.intro`, `chat_message.data` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.

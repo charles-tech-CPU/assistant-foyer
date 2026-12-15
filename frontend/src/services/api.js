@@ -74,6 +74,13 @@ export default {
     client.get(`/learning/subjects/${subject}/lessons/${lesson}`, { params: { person } }).then(data),
   answerLesson: (subject, lesson, person, answers) =>
     client.post(`/learning/subjects/${subject}/lessons/${lesson}/answers`, { person, answers }).then(data),
+  // Parcours personnalise de l'enfant : sons etudies (modifiables), series d'exercices, correction
+  getChildLearning: () => client.get('/learning/child').then(data),
+  addChildSound: sound => client.post('/learning/child/sounds', sound).then(data),
+  updateChildSound: (id, sound) => client.put(`/learning/child/sounds/${id}`, sound).then(data),
+  deleteChildSound: id => client.delete(`/learning/child/sounds/${id}`),
+  getChildExercises: subject => client.get('/learning/child/exercises', { params: { subject } }).then(data),
+  answerChildExercise: answer => client.post('/learning/child/answers', answer).then(data),
 
   getBooks: (person, status) => client.get('/books', { params: { person, status } }).then(data),
   searchBooks: q => client.get('/books/search', { params: { q } }).then(data),

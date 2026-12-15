@@ -5,6 +5,27 @@
   </div>
   <p v-if="error" class="error">{{ error }}</p>
 
+  <!-- Parcours personnalise de l'enfant : pas de niveaux, contenu ajoute au fil de l'ecole -->
+  <section v-if="child" class="group">
+    <h3>{{ child.name || 'Parcours personnalisé' }}</h3>
+    <div class="subjects">
+      <router-link to="/apprendre/enfant" class="card subject child">
+        <div class="subject-head">
+          <span class="icon" aria-hidden="true">🌈</span>
+          <strong>Lecture et nombres</strong>
+        </div>
+        <span class="muted small">Français par les sons ({{ child.sounds.length }} sons vus) et les nombres, avec la voix.</span>
+        <span class="small">
+          <template v-if="child.week.done">
+            Cette semaine : {{ child.week.done }} exercice{{ child.week.done > 1 ? 's' : '' }},
+            {{ Math.round((100 * child.week.correct) / child.week.done) }} % de réussite
+          </template>
+          <template v-else>Pas encore d'exercice cette semaine.</template>
+        </span>
+      </router-link>
+    </div>
+  </section>
+
   <section v-for="group in groups" :key="group.key" class="group">
     <h3>{{ group.label }}</h3>
     <div class="subjects">
@@ -36,6 +57,7 @@ import { loadPersons, personId } from '../media'
 import api, { errorMessage } from '../services/api'
 
 const groups = ref([])
+const child = ref(null)
 const error = ref('')
 
 async function load() {
@@ -50,6 +72,7 @@ async function load() {
 
 watch(personId, () => { void load() })
 onMounted(async () => {
+  api.getChildLearning().then(data => { child.value = data }).catch(() => { child.value = null })
   try {
     await loadPersons()
   } catch (e) {
@@ -65,6 +88,7 @@ onMounted(async () => {
 .subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .subject { display: flex; flex-direction: column; gap: 8px; color: var(--text); }
 .subject:hover { border-color: var(--primary); }
+.subject.child { border-top-color: #ec4899; }
 .subject-head { display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .icon { font-size: 26px; }
 .icon.code {

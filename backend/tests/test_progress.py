@@ -62,7 +62,7 @@ def test_resume_de_la_semaine(client, mock_http, session):
     assert (summary["weekStart"], summary["weekEnd"]) == ("2027-01-18", "2027-01-24")
     assert summary["label"] == "Semaine du 18 au 24 janvier 2027"
     assert summary["current"] is True
-    homework, pokemon = summary["sections"]
+    homework, pokemon, _ = summary["sections"]
     assert homework["summary"] == "1 devoir fait sur 4"
     assert homework["stats"] == {"done": 1, "total": 4}
     assert homework["lines"] == [
@@ -89,7 +89,7 @@ def test_semaine_vide(client, mock_http):
     persons(mock_http)
     summary = client.get("/api/progress/weekly", params={"week": "2027-03-31"}).json()
     assert summary["label"] == "Semaine du 29 mars au 4 avril 2027"
-    homework, pokemon = summary["sections"]
+    homework, pokemon, _ = summary["sections"]
     assert (homework["summary"], homework["lines"]) == ("Aucun devoir à rendre cette semaine.", [])
     assert pokemon["summary"] == "Pas de quiz Pokémon cette semaine."
 

@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import BooksView from '../views/BooksView.vue'
 import BriefView from '../views/BriefView.vue'
 import ChatView from '../views/ChatView.vue'
+import ChildLearningView from '../views/ChildLearningView.vue'
 import HomeworkView from '../views/HomeworkView.vue'
 import JobSearchView from '../views/JobSearchView.vue'
 import LearningSubjectView from '../views/LearningSubjectView.vue'
@@ -23,6 +24,8 @@ export default createRouter({
     { path: '/discuter', component: ChatView },
     { path: '/pokemon', component: PokemonView },
     { path: '/apprendre', component: LearningView },
+    // Parcours personnalise de l'enfant (avant /apprendre/:subjectKey, plus general)
+    { path: '/apprendre/enfant', component: ChildLearningView },
     { path: '/apprendre/:subjectKey', component: LearningSubjectView, props: true },
     { path: '/apprendre/:subjectKey/:lessonKey', component: LessonView, props: true },
     { path: '/progres', component: ProgressView },

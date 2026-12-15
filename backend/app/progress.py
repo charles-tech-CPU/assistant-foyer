@@ -1,7 +1,7 @@
 """
 Resume hebdomadaire des progres de l'enfant (CHILD_NAME, retrouve dans les personnes de calendrier-foyer) :
-devoirs de la semaine et quiz Pokemon. Chaque rubrique est une fonction de SOURCES : pour ajouter les
-progres du module Apprendre, il suffira d'y ajouter une fonction.
+devoirs de la semaine, quiz Pokemon et parcours personnalise d'Apprendre. Chaque rubrique est une fonction
+de SOURCES : pour en ajouter une, il suffit d'y ajouter une fonction.
 """
 
 from collections.abc import Callable
@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.brief import DAYS, MONTHS
+from app.learning import child
 from app.models import Homework, QuizRound
 from app.pokemon.quiz import MODES
 
@@ -128,8 +129,49 @@ def _pokemon_summary(played: int, points: int, previous: int) -> str:
     return summary
 
 
+KIND_LABELS = {
+    ("francais", "lecture"): "lecture",
+    ("francais", "ecoute"): "écoute",
+    ("francais", "dictee"): "dictée",
+    ("francais", "ecriture"): "écriture",
+    ("maths", "lettres"): "nombres en lettres",
+    ("maths", "chiffres"): "nombres en chiffres",
+    ("maths", "dictee"): "nombres dictés",
+    ("maths", "dizaines"): "dizaines et unités",
+    ("maths", "calcul"): "calcul",
+}
+
+
+def child_learning(session: Session, person: int, week: Week, today: date) -> dict:
+    """Parcours personnalise d'Apprendre (francais par les sons, nombres) : reussite par matiere et a revoir."""
+    data = child.stats(session, *week.bounds())
+    lines = []
+    for subject, label in (("francais", "Français"), ("maths", "Maths")):
+        kinds = [k for k in data["kinds"] if k["subject"] == subject]
+        if kinds:
+            detail = ", ".join(f"{KIND_LABELS[(subject, k['kind'])]} {k['correct']}/{k['done']}" for k in kinds)
+            s = data["subjects"][subject]
+            lines.append(f"{label} : {s['correct']} juste{'s' if s['correct'] > 1 else ''} sur {s['done']} ({detail})")
+    if data["toReview"]:
+        lines.append("À revoir : " + ", ".join(f"« {item} »" for item in data["toReview"][:8]))
+    done = data["done"]
+    summary = (
+        f"{_plural(done, 'exercice')}, {round(100 * data['correct'] / done)} % de réussite"
+        if done
+        else "Pas d'exercice de lecture ou de nombres cette semaine."
+    )
+    return {
+        "key": "child-learning",
+        "title": "Apprendre : lecture et nombres",
+        "icon": "🎓",
+        "summary": summary,
+        "stats": {"done": done, "correct": data["correct"], "subjects": data["subjects"]},
+        "lines": lines,
+    }
+
+
 # Rubriques du resume, dans l'ordre d'affichage : (session, personne, semaine, aujourd'hui) -> rubrique.
-SOURCES: list[Callable[[Session, int, Week, date], dict]] = [homework, pokemon]
+SOURCES: list[Callable[[Session, int, Week, date], dict]] = [homework, pokemon, child_learning]
 
 
 def weekly(session: Session, person: dict, day: date, today: date) -> dict:
