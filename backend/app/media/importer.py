@@ -194,19 +194,30 @@ def run(session: Session, client: httpx.Client, settings: Settings, person: int,
     }
 
 
+def data_folder(database_url: str) -> Path:
+    """Dossier de la base SQLite (/data en prod) : le seul d'ou l'import lit ses fichiers."""
+    return Path(database_url.removeprefix("sqlite:///")).resolve().parent
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Import initial des series (vues et a voir) pour une personne.")
     parser.add_argument("--person", type=int, required=True, help="id de la personne dans calendrier-foyer")
-    parser.add_argument("--vues", type=Path, help="series_vues.json")
-    parser.add_argument("--a-voir", type=Path, help="a_voir.json")
+    parser.add_argument("--vues", type=Path, help="series_vues.json, dans le dossier de la base")
+    parser.add_argument("--a-voir", type=Path, help="a_voir.json, dans le dossier de la base")
     args = parser.parse_args(argv)
     settings = get_settings()
     if not settings.tmdb_api_key:
         parser.error("TMDB_API_KEY n'est pas defini : sans lui, aucune serie ne serait reliee a sa fiche TMDB.")
     init_engine(settings.database_url)
+    folder = data_folder(settings.database_url)
 
     def load(path: Path | None) -> list[dict]:
-        return json.loads(path.read_text(encoding="utf-8")) if path else []
+        if path is None:
+            return []
+        resolved = (folder / path).resolve()
+        if not resolved.is_relative_to(folder):
+            parser.error(f"{path} : le fichier doit etre dans le dossier de la base ({folder}).")
+        return json.loads(resolved.read_text(encoding="utf-8"))
 
     with new_session() as session, httpx.Client(timeout=settings.http_timeout_seconds) as client:
         report = run(session, client, settings, args.person, load(args.vues), load(args.a_voir),

@@ -703,6 +703,13 @@ def test_import_ligne_de_commande(settings, monkeypatch, tmp_path):
     monkeypatch.setattr(importer, "EXTRA_A_VOIR", [])
     monkeypatch.setattr(importer.tmdb, "search", lambda *a, **k: [])
     importer.main(["--person", "1", "--vues", str(vues)])
+    importer.main(["--person", "1", "--vues", "vues.json"])  # relatif au dossier de la base
+
+    # Hors du dossier de la base : refuse.
+    outside = tmp_path.parent / "ailleurs.json"
+    for path in (str(outside), "../ailleurs.json"):
+        with pytest.raises(SystemExit):
+            importer.main(["--person", "1", "--vues", path])
 
 
 def test_annee_et_pays():

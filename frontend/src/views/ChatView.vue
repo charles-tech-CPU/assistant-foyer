@@ -65,7 +65,7 @@ async function send() {
   pending.value = question
   draft.value = ''
   error.value = ''
-  scrollDown()
+  await scrollDown()
   try {
     const { question: asked, reply } = await api.ask(question)
     messages.value.push(asked, reply)
@@ -74,7 +74,7 @@ async function send() {
     error.value = errorMessage(e, "Impossible de joindre l'assistant.")
   } finally {
     pending.value = ''
-    scrollDown()
+    await scrollDown()
   }
 }
 
@@ -85,7 +85,7 @@ onMounted(async () => {
     error.value = errorMessage(e, "Impossible de joindre l'assistant.")
   } finally {
     loaded.value = true
-    scrollDown()
+    await scrollDown()
   }
 })
 </script>

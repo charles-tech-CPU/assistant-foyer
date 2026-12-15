@@ -236,7 +236,7 @@ onMounted(async () => {
   } catch {
     // sans la liste des personnes, on garde celle choisie sur l'appareil
   }
-  load()
+  await load()
 })
 </script>
 

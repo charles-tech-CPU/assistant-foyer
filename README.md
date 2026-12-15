@@ -35,7 +35,7 @@ Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-f
 - Recherche TMDB par **Titre**, **Année début** (ou **Année**) et **Nationalité**. Le rapport final liste les séries non trouvées (gardées telles quelles) et celles **à vérifier** (nom différent, ou ni l'année ni le pays ne confirment : c'est le cas des années « à confirmer »). Les champs du fichier (genre, personnages, notes...) apparaissent sur la fiche (« Mes infos »). Relancer l'import ne duplique rien.
 
 ```bash
-# fichiers copies dans le volume /data du backend ; --person = id de la personne dans calendrier-foyer
+# fichiers copies dans le volume /data du backend (dossier de la base : l'import refuse les autres) ; --person = id de la personne dans calendrier-foyer
 docker exec assistant-foyer-backend python -m app.media.importer --person 1 \
     --vues /data/series_vues.json --a-voir /data/a_voir.json
 ```

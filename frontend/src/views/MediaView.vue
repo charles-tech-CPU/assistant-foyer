@@ -176,12 +176,12 @@ function maybeDiscoverFilms() {
 }
 function stopDiscover() {
   discovering.value = false
-  load()
+  void load()
 }
 
 watch([kind, status, personId], () => {
   results.value = null
-  load()
+  void load()
 })
 watch([kind, personId], () => {
   discovering.value = false
@@ -195,7 +195,7 @@ onMounted(async () => {
     personsError.value = errorMessage(e, 'Impossible de lire les personnes du foyer (calendrier).')
     return
   }
-  load()
+  await load()
   maybeDiscoverFilms()
 })
 </script>

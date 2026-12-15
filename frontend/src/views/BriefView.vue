@@ -65,7 +65,8 @@ async function run(call) {
   } finally {
     loading.value = false
   }
-  if (brief.value?.aiEnabled && !brief.value.intro) writeIntro()
+  // L'intro prend environ 1 minute : le brief s'affiche sans l'attendre.
+  if (brief.value?.aiEnabled && !brief.value.intro) void writeIntro()
 }
 
 // Le brief s'affiche tout de suite ; l'intro (modele local, lent) arrive ensuite.
