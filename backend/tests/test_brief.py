@@ -5,7 +5,7 @@ import httpx
 
 from app.config import Settings
 from app.db import new_session
-from app.models import Brief
+from app.models import Brief, PersonTitle, Title
 from app.scheduler import prepare_brief, start_scheduler
 from app.sources.camera import _duration
 from app.sources.sport import sport_section
@@ -155,13 +155,17 @@ def section(brief: dict, key: str) -> dict:
     return next(s for s in brief["sections"] if s["key"] == key)
 
 
-def test_brief_complet(client, mock_http):
+def test_brief_complet(client, mock_http, session):
     mock_sources(mock_http)
     client.post("/api/homework", json={"subject": "Maths", "description": "Fiche 3", "dueDate": "2027-01-19"})
     client.post("/api/homework", json={"subject": "Histoire", "description": "Lecon", "dueDate": "2027-01-20"})
     client.post("/api/homework", json={"subject": "Anglais", "description": "Mots", "dueDate": "2027-01-18"})
     client.post("/api/homework", json={"subject": "SVT", "description": "Plus tard", "dueDate": "2027-01-25"})
-    client.post("/api/watchlist", json={"title": "Arcane", "kind": "SERIE"})
+    arcane = Title(kind="SERIE", source="manual", name="Arcane", data="{}", created_at=NOW.replace(tzinfo=None))
+    session.add(arcane)
+    session.flush()
+    session.add(PersonTitle(person_id=1, title_id=arcane.id, status="A_VOIR", updated_at=NOW.replace(tzinfo=None)))
+    session.commit()
 
     brief = client.get("/api/brief/today").json()
 

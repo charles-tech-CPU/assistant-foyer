@@ -11,9 +11,34 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Devoirs de l'enfant (en retard, aujourd'hui, demain) | saisis dans l'appli (page **Devoirs**) |
 | Résultats à checker | foot-results et lol-results (équipes suivies), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
-| À regarder ce soir | une suggestion par jour tirée de la liste (page **À regarder**) |
+| À regarder ce soir | une suggestion par jour parmi les films et séries « à voir » de quelqu'un du foyer |
 
 Chaque section est construite indépendamment : si une appli ne répond pas, sa section l'indique et le reste du brief est quand même préparé. Le brief est préparé chaque matin à `BRIEF_TIME` (05:45 par défaut) ; le bouton **Actualiser** en refait un avec les données du moment.
+
+## Films, séries, jeux
+
+Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-foyer) a son propre statut par titre (à voir / en cours / vu, plus archivé), indépendamment des autres.
+
+- Onglets par type (Films / Séries / Jeux vidéo) et par statut ; jeux regroupés par licence.
+- Recherche dans TMDB (films, séries) ou RAWG (jeux) pour ajouter un titre.
+- Fiche : type (spin-off si TMDB le signale par mot-clé), années, saisons et épisodes, genres, thèmes (mots-clés TMDB), acteurs principaux avec les autres titres déjà vus par la personne où ils jouent, plateformes en France (abonnement ou gratuit, d'après TMDB/JustWatch ; sinon « non disponible »), prochain épisode, bande-annonce, recommandations TMDB (ou autres jeux de la licence), note sur 10 et commentaire.
+- Cases par épisode (ou toute une saison) : le statut suit les cases ; une série entièrement vue, sans nouvel épisode annoncé, propose d'être archivée.
+- **Défilement des films** : au premier passage sur l'onglet Films (une fois par personne et par appareil, relançable par un bouton), un film à la fois, « vu » ou « pas vu ». Après un « vu », le suivant est un film de la même saga puis une recommandation TMDB de ce film ; sinon les films populaires. Un film déjà répondu ou déjà dans la liste n'est jamais reproposé.
+- Les fiches sont gardées en base et relues chez TMDB/RAWG quand elles ont plus de `MEDIA_REFRESH_DAYS` jours (si la source ne répond pas, l'ancienne fiche reste).
+
+### Import initial des séries
+
+`series_vues.json` et `a_voir.json` (« à voir »), plus les 6 séries validées (Reset, Life After Life, The Lazarus Project, Dark Matter, The Devil's Hour, Shining Girls).
+
+- Statut d'après **Mon suivi** : Terminé → vu (tous les épisodes cochés), En cours → en cours (les premiers épisodes cochés d'après **Épisodes restants**), Abandonné → en cours et archivé. La colonne **Statut** décrit la série elle-même et n'est pas utilisée pour ça.
+- **Note /20** → note sur 10.
+- Recherche TMDB par **Titre**, **Année début** (ou **Année**) et **Nationalité**. Le rapport final liste les séries non trouvées (gardées telles quelles) et celles **à vérifier** (nom différent, ou ni l'année ni le pays ne confirment : c'est le cas des années « à confirmer »). Les champs du fichier (genre, personnages, notes...) apparaissent sur la fiche (« Mes infos »). Relancer l'import ne duplique rien.
+
+```bash
+# fichiers copies dans le volume /data du backend ; --person = id de la personne dans calendrier-foyer
+docker exec assistant-foyer-backend python -m app.media.importer --person 1 \
+    --vues /data/series_vues.json --a-voir /data/a_voir.json
+```
 
 ## IA locale (Ollama, gemma3:4b)
 
@@ -54,6 +79,10 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
 | `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies (noms exacts des applis) |
 | `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs, à définir sur le serveur |
+| `TMDB_API_KEY` | (vide) | clé API TMDB (v3) ou jeton de lecture (v4) ; vide = recherche films/séries désactivée |
+| `TMDB_LANGUAGE`, `TMDB_REGION` | `fr-FR`, `FR` | langue des fiches, pays des plateformes |
+| `RAWG_API_KEY` | (vide) | clé API RAWG ; vide = recherche de jeux désactivée |
+| `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche est relue |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
 | `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
 | `OLLAMA_TIMEOUT_SECONDS` | `180` | au-delà, pas d'intro / le chat répond « indisponible » |
@@ -86,6 +115,8 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
     environment:
       OLLAMA_URL: http://assistant-ollama:11434
       OLLAMA_MODEL: gemma3:4b
+      TMDB_API_KEY: ${TMDB_API_KEY}   # dans le .env du serveur, jamais dans le depot
+      RAWG_API_KEY: ${RAWG_API_KEY}
 
 volumes:
   assistant-ollama:
@@ -99,4 +130,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-La table `chat_message` et la colonne `brief.intro` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `film_swipe` et la colonne `brief.intro` sont créées automatiquement au démarrage du backend sur une base existante.

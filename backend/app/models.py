@@ -1,8 +1,8 @@
-"""Tables de l'assistant : devoirs, liste a regarder, briefs prepares, historique du chat."""
+"""Tables de l'assistant : devoirs, series/films/jeux, briefs prepares, historique du chat."""
 
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -18,18 +18,6 @@ class Homework(Base):
     description: Mapped[str] = mapped_column(Text)
     due_date: Mapped[date] = mapped_column(Date, index=True)
     done: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime)
-
-
-class WatchItem(Base):
-    """Une serie ou un film a regarder ; vu = plus propose dans le brief."""
-
-    __tablename__ = "watch_item"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    title: Mapped[str] = mapped_column(String(150))
-    kind: Mapped[str] = mapped_column(String(10))  # SERIE ou FILM
-    watched: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
@@ -55,4 +43,72 @@ class ChatMessage(Base):
     day: Mapped[date] = mapped_column(Date, index=True)
     role: Mapped[str] = mapped_column(String(10))  # user ou assistant
     content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Title(Base):
+    """
+    Un film, une serie ou un jeu du catalogue du foyer, partage par tous. La fiche TMDB/RAWG est gardee
+    en JSON (data) et relue de temps en temps ; source "manual" = titre importe que TMDB n'a pas trouve.
+    """
+
+    __tablename__ = "title"
+    __table_args__ = (UniqueConstraint("source", "external_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), index=True)  # FILM, SERIE ou JEU
+    source: Mapped[str] = mapped_column(String(10))  # tmdb, rawg ou manual
+    external_id: Mapped[str] = mapped_column(String(20), nullable=True)
+    name: Mapped[str] = mapped_column(String(200))
+    year: Mapped[int] = mapped_column(Integer, nullable=True)
+    poster_url: Mapped[str] = mapped_column(String(300), nullable=True)
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class PersonTitle(Base):
+    """Le statut d'une personne du foyer (id de calendrier-foyer) pour un titre, independant des autres."""
+
+    __tablename__ = "person_title"
+    __table_args__ = (UniqueConstraint("person_id", "title_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer, index=True)
+    title_id: Mapped[int] = mapped_column(ForeignKey("title.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10))  # A_VOIR, EN_COURS ou VU
+    rating: Mapped[int] = mapped_column(Integer, nullable=True)  # note personnelle sur 10
+    note: Mapped[str] = mapped_column(Text, nullable=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class EpisodeView(Base):
+    """Un episode vu par une personne."""
+
+    __tablename__ = "episode_view"
+    __table_args__ = (UniqueConstraint("person_id", "title_id", "season", "episode"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer)
+    title_id: Mapped[int] = mapped_column(ForeignKey("title.id"), index=True)
+    season: Mapped[int] = mapped_column(Integer)
+    episode: Mapped[int] = mapped_column(Integer)
+    seen_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class FilmSwipe(Base):
+    """
+    Reponse "vu" / "pas vu" a un film propose par le defilement des films : jamais repropose.
+    related : films proches (suite, meme licence, recommandations TMDB), proposes en priorite apres un "vu".
+    """
+
+    __tablename__ = "film_swipe"
+    __table_args__ = (UniqueConstraint("person_id", "tmdb_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer, index=True)
+    tmdb_id: Mapped[str] = mapped_column(String(20))
+    seen: Mapped[bool] = mapped_column(Boolean)
+    related: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime)

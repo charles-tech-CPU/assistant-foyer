@@ -36,23 +36,5 @@ def test_devoir_invalide(client):
     assert response.status_code == 422
 
 
-def test_liste_a_regarder_et_suggestion_du_jour(client):
-    for title, kind in (("Arcane", "SERIE"), ("Dune", "FILM"), ("Severance", "SERIE")):
-        assert client.post("/api/watchlist", json={"title": title, "kind": kind}).status_code == 201
-    items = client.get("/api/watchlist").json()
-    assert [i["title"] for i in items] == ["Arcane", "Dune", "Severance"]
-    assert sum(i["suggested"] for i in items) == 1
-
-    arcane = items[0]
-    assert client.patch(f"/api/watchlist/{arcane['id']}", json={"watched": True}).json()["watched"] is True
-    items = client.get("/api/watchlist").json()
-    assert items[-1]["title"] == "Arcane"
-    assert not items[-1]["suggested"]
-
-    assert client.delete(f"/api/watchlist/{arcane['id']}").status_code == 204
-    assert client.patch(f"/api/watchlist/{arcane['id']}", json={"watched": True}).status_code == 404
-    assert client.post("/api/watchlist", json={"title": "X", "kind": "LIVRE"}).status_code == 422
-
-
 def test_sante(client):
     assert client.get("/api/health").json() == {"status": "ok"}

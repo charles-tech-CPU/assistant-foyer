@@ -1,0 +1,271 @@
+<template>
+  <div class="page-head">
+    <h2>Films, séries, jeux</h2>
+    <PersonPicker />
+  </div>
+  <p v-if="personsError" class="error">{{ personsError }}</p>
+
+  <template v-if="personId">
+    <nav class="tabs" aria-label="Type">
+      <router-link v-for="k in KINDS" :key="k.value" :to="tabLink(k.value, status)" :class="{ active: k.value === kind }">
+        {{ k.label }}
+      </router-link>
+    </nav>
+
+    <FilmOnboarding
+      v-if="kind === 'FILM' && onboarding"
+      :person="personId"
+      @close="stopOnboarding"
+      @changed="load"
+    />
+
+    <form class="form-row card" role="search" @submit.prevent="search">
+      <label class="sr-only" for="media-search">Rechercher</label>
+      <input id="media-search" v-model="query" :placeholder="searchPlaceholder" maxlength="100" />
+      <button type="submit" :disabled="searching || !query.trim()">{{ searching ? 'Recherche…' : 'Rechercher' }}</button>
+      <button v-if="kind === 'FILM' && !onboarding" type="button" class="secondary" @click="onboarding = true">
+        Défilement des films
+      </button>
+    </form>
+    <p v-if="searchError" class="error">{{ searchError }}</p>
+
+    <section v-if="results" class="results" aria-label="Résultats de recherche">
+      <div class="page-head">
+        <h3>Résultats</h3>
+        <button type="button" class="secondary" @click="results = null">Fermer</button>
+      </div>
+      <p v-if="!results.length" class="muted">Aucun résultat.</p>
+      <div class="grid">
+        <PosterCard
+          v-for="r in results"
+          :key="r.externalId"
+          v-bind="r"
+          :to="r.titleId ? `/a-regarder/${r.titleId}` : null"
+        >
+          <span v-if="r.status" class="badge">{{ statusLabel(kind, r.status) }}</span>
+          <div v-else class="add">
+            <button type="button" class="small-btn" :disabled="adding === r.externalId" @click="add(r, 'A_VOIR')">
+              {{ wishLabel(kind) }}
+            </button>
+            <button type="button" class="small-btn secondary" :disabled="adding === r.externalId" @click="add(r, 'VU')">
+              {{ statusLabel(kind, 'VU') }}
+            </button>
+          </div>
+        </PosterCard>
+      </div>
+    </section>
+
+    <nav class="tabs status" aria-label="Statut">
+      <router-link v-for="s in statusTabs(kind)" :key="s.value" :to="tabLink(kind, s.value)" :class="{ active: s.value === status }">
+        {{ s.label }}
+      </router-link>
+    </nav>
+
+    <p v-if="error" class="error">{{ error }}</p>
+    <p v-else-if="loaded && !titles.length" class="muted">Rien ici pour l'instant : utilise la recherche pour ajouter un titre.</p>
+
+    <section v-for="group in groups" :key="group.name" class="group">
+      <h3 v-if="group.name">{{ group.name }}</h3>
+      <div class="grid">
+        <PosterCard v-for="t in group.titles" :key="t.id" v-bind="t" :year="t.years || t.year" :to="`/a-regarder/${t.id}`">
+          <span v-if="t.progress" class="muted small">{{ t.progress.seen }} / {{ t.progress.total }} épisodes</span>
+          <span v-if="t.nextEpisode" class="badge">Nouvel épisode le {{ shortDate(t.nextEpisode.date) }}</span>
+          <span v-if="t.rating" class="muted small">Note : {{ t.rating }}/10</span>
+        </PosterCard>
+      </div>
+    </section>
+  </template>
+</template>
+
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import FilmOnboarding from '../components/FilmOnboarding.vue'
+import PersonPicker from '../components/PersonPicker.vue'
+import PosterCard from '../components/PosterCard.vue'
+import { KINDS, loadPersons, personId, statusLabel, statusTabs, wishLabel } from '../media'
+import api, { errorMessage } from '../services/api'
+
+const route = useRoute()
+
+// Onglets dans l'adresse : le retour depuis une fiche ramene au meme onglet.
+const kind = computed(() => (KINDS.some(k => k.value === route.query.type) ? route.query.type : 'SERIE'))
+const status = computed(() => (statusTabs(kind.value).some(s => s.value === route.query.statut) ? route.query.statut : 'A_VOIR'))
+const tabLink = (type, statut) => ({ path: '/a-regarder', query: { type, statut } })
+
+const titles = ref([])
+const loaded = ref(false)
+const error = ref('')
+const personsError = ref('')
+
+const query = ref('')
+const results = ref(null)
+const searching = ref(false)
+const searchError = ref('')
+const adding = ref(null)
+
+const onboarding = ref(false)
+
+const searchPlaceholder = computed(() => ({
+  FILM: 'Chercher un film…',
+  SERIE: 'Chercher une série…',
+  JEU: 'Chercher un jeu…'
+})[kind.value])
+
+// Jeux regroupes par licence (Zelda, Pokémon...) ; films et series en une seule grille.
+const groups = computed(() => {
+  if (kind.value !== 'JEU') return [{ name: '', titles: titles.value }]
+  const byName = new Map()
+  for (const t of titles.value) {
+    const name = t.franchise || 'Autres jeux'
+    if (!byName.has(name)) byName.set(name, [])
+    byName.get(name).push(t)
+  }
+  return [...byName].map(([name, list]) => ({ name, titles: list }))
+    .sort((a, b) => (a.name === 'Autres jeux') - (b.name === 'Autres jeux') || a.name.localeCompare(b.name))
+})
+
+function shortDate(iso) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+}
+
+async function load() {
+  if (!personId.value) return
+  error.value = ''
+  try {
+    titles.value = await api.getTitles(personId.value, kind.value, status.value)
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible de charger la liste.')
+  } finally {
+    loaded.value = true
+  }
+}
+
+async function search() {
+  searching.value = true
+  searchError.value = ''
+  try {
+    results.value = await api.searchTitles(personId.value, kind.value, query.value.trim())
+  } catch (e) {
+    searchError.value = errorMessage(e, 'Recherche impossible pour le moment.')
+  } finally {
+    searching.value = false
+  }
+}
+
+async function add(result, newStatus) {
+  adding.value = result.externalId
+  searchError.value = ''
+  try {
+    const title = await api.addTitle(personId.value, kind.value, result.externalId, newStatus)
+    Object.assign(result, { titleId: title.id, status: title.status })
+    await load()
+  } catch (e) {
+    searchError.value = errorMessage(e, "Impossible d'ajouter ce titre.")
+  } finally {
+    adding.value = null
+  }
+}
+
+// Premier passage sur l'onglet Films : le defilement s'ouvre tout seul (une fois par personne).
+const onboardingKey = () => `films-onboarding-${personId.value}`
+async function maybeStartOnboarding() {
+  if (kind.value !== 'FILM' || !personId.value || localStorage.getItem(onboardingKey())) return
+  localStorage.setItem(onboardingKey(), 'propose')
+  onboarding.value = true
+}
+function stopOnboarding() {
+  onboarding.value = false
+  load()
+}
+
+watch([kind, status, personId], () => {
+  results.value = null
+  load()
+})
+watch([kind, personId], () => {
+  onboarding.value = false
+  maybeStartOnboarding()
+})
+
+onMounted(async () => {
+  try {
+    await loadPersons()
+  } catch (e) {
+    personsError.value = errorMessage(e, 'Impossible de lire les personnes du foyer (calendrier).')
+    return
+  }
+  load()
+  maybeStartOnboarding()
+})
+</script>
+
+<style scoped>
+.tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.tabs a {
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.tabs a.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.tabs.status a {
+  border-radius: 999px;
+  padding: 8px 14px;
+}
+.tabs.status a.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+}
+.results {
+  margin-bottom: 20px;
+}
+.results h3,
+.group h3 {
+  margin: 8px 0;
+}
+.group {
+  margin-bottom: 18px;
+}
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.small-btn {
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.small {
+  font-size: 14px;
+}
+.badge {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+</style>

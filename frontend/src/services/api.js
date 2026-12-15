@@ -32,11 +32,22 @@ export default {
   setHomeworkDone: (id, done) => client.patch(`/homework/${id}`, { done }).then(data),
   deleteHomework: id => client.delete(`/homework/${id}`),
 
-  // Series et films a regarder : { title, kind: 'SERIE' | 'FILM' }
-  getWatchlist: () => client.get('/watchlist').then(data),
-  createWatchItem: payload => client.post('/watchlist', payload).then(data),
-  setWatched: (id, watched) => client.patch(`/watchlist/${id}`, { watched }).then(data),
-  deleteWatchItem: id => client.delete(`/watchlist/${id}`)
+  // Series, films et jeux video : kind = 'FILM' | 'SERIE' | 'JEU',
+  // status = 'A_VOIR' | 'EN_COURS' | 'VU' (statut propre a chaque personne)
+  getPersons: () => client.get('/media/persons').then(data),
+  getTitles: (person, kind, status) => client.get('/media/titles', { params: { person, kind, status } }).then(data),
+  searchTitles: (person, kind, q) => client.get('/media/search', { params: { person, kind, q } }).then(data),
+  addTitle: (person, kind, externalId, status) =>
+    client.post('/media/titles', { person, kind, externalId, status }).then(data),
+  getTitle: (id, person) => client.get(`/media/titles/${id}`, { params: { person } }).then(data),
+  setStatus: (id, person, status) => client.put(`/media/titles/${id}/status`, { person, status }).then(data),
+  setReview: (id, person, review) => client.put(`/media/titles/${id}/review`, { person, ...review }).then(data),
+  // episode null = toute la saison
+  setEpisodes: (id, person, season, episode, seen) =>
+    client.put(`/media/titles/${id}/episodes`, { person, season, episode, seen }).then(data),
+  // Defilement des films : { film, answered, seen }
+  nextFilm: person => client.get('/media/onboarding/next', { params: { person } }).then(data),
+  answerFilm: (person, tmdbId, seen) => client.post('/media/onboarding', { person, tmdbId, seen }).then(data)
 }
 
 /** Message d'erreur lisible a partir d'une erreur axios. */
