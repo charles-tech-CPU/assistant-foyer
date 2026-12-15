@@ -374,3 +374,58 @@ def test_anniversaires_du_calendrier_dans_le_brief(client, mock_http):
     mock_http.get(f"{CAL}/api/events").respond(500)
     brief = client.post("/api/brief/regenerate").json()
     assert section(brief, "birthdays")["lines"] == ["C'est l'anniversaire de Lea aujourd'hui : 15 ans !"]
+
+
+BUDGET = "http://budget.test"
+
+
+def test_budget_objectifs_et_alertes(client, mock_http, settings):
+    settings.budget_url = BUDGET
+    mock_http.get(f"{BUDGET}/api/brief").respond(
+        json={
+            "goals": [
+                {
+                    "destination": "Japon",
+                    "remaining": 2800,
+                    "message": "Voyage Japon : il te reste 2 800 € à économiser (400 € par mois d'ici le 01/07/2027).",
+                }
+            ],
+            "alerts": [
+                {
+                    "kind": "CATEGORY_OVER",
+                    "subject": "Alimentation",
+                    "message": "Alimentation : 560 € dépensés ce mois-ci pour un budget de 500 € (+60 €).",
+                }
+            ],
+        }
+    )
+    mock_http.route().respond(503)  # les autres applis en panne
+
+    brief = client.post("/api/brief/regenerate").json()
+
+    budget = section(brief, "budget")
+    assert (budget["title"], budget["icon"]) == ("Budget", "💶")
+    assert budget["lines"] == [
+        "Voyage Japon : il te reste 2 800 € à économiser (400 € par mois d'ici le 01/07/2027).",
+        "Alerte : Alimentation : 560 € dépensés ce mois-ci pour un budget de 500 € (+60 €).",
+    ]
+    keys = [s["key"] for s in brief["sections"]]
+    assert keys.index("homework") < keys.index("budget") < keys.index("results")
+
+
+def test_budget_rien_a_signaler_ou_en_panne(client, mock_http, settings):
+    route = mock_http.get(f"{BUDGET}/api/brief")
+    route.respond(json={"goals": [], "alerts": []})
+    mock_http.route().respond(503)  # les autres applis en panne
+    # Pas configure : pas de section, budget-foyer n'est pas appele.
+    brief = client.post("/api/brief/regenerate").json()
+    assert "budget" not in [s["key"] for s in brief["sections"]]
+    assert not route.called
+
+    settings.budget_url = BUDGET
+    brief = client.post("/api/brief/regenerate").json()
+    assert "budget" not in [s["key"] for s in brief["sections"]]
+
+    route.mock(side_effect=httpx.ConnectError("refus"))
+    brief = client.post("/api/brief/regenerate").json()
+    assert section(brief, "budget")["error"] == "Source indisponible pour le moment."

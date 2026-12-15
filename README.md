@@ -10,6 +10,7 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Anniversaires (le jour même, ou rappel dans les 7 jours ; section absente sinon) | personnes du foyer, avec l'âge : calendrier-foyer `GET /api/persons` (`birthDate`) ; amis et famille : événements des 7 prochains jours dont le titre contient « anniversaire » (`GET /api/events`), prénom tiré du titre, sans âge, sans doublon avec le foyer |
 | Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`) |
 | Devoirs de l'enfant (en retard, aujourd'hui, demain) | saisis dans l'appli (page **Devoirs**) |
+| Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie au-delà de son budget ce mois-ci, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts), si `BUDGET_URL` est défini |
 | Résultats à checker | foot-results et lol-results (équipes suivies), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
 | À regarder ce soir | une suggestion par jour parmi les films et séries « à voir » de quelqu'un du foyer |
@@ -112,6 +113,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `TIMEZONE` | `Europe/Paris` | fuseau du foyer |
 | `CORS_ALLOWED_ORIGINS` | dev 5181 + `https://serveur-foyer.tail0af124.ts.net:8289` | origines du frontend |
 | `CALENDAR_URL`, `CAMERA_URL`, `FOOTBALL_URL`, `TENNIS_URL`, `LOL_URL` | `http://localhost:808x` | API des autres applis (en prod : adresses du réseau Docker) |
+| `BUDGET_URL` | (vide) | API de budget-foyer (ex. `http://localhost:8083`) ; vide = pas de section Budget dans le brief |
 | `BRIEF_TIME` | `05:45` | heure de préparation du brief |
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
 | `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies (noms exacts des applis) |

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     football_url: str = "http://localhost:8081"
     tennis_url: str = "http://localhost:8082"
     lol_url: str = "http://localhost:8080"
+    # budget-foyer (objectifs d'epargne voyage, alertes) ; vide = pas de section Budget dans le brief.
+    budget_url: str = ""
     http_timeout_seconds: float = 10.0
 
     # Brief du matin : heure de preparation (il doit etre pret vers 6h).

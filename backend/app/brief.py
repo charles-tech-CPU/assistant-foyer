@@ -16,6 +16,7 @@ from app.config import Settings
 from app.models import Brief
 from app.sources import Section
 from app.sources.birthdays import birthday_section
+from app.sources.budget import budget_section
 from app.sources.calendar import agenda_section
 from app.sources.camera import camera_section
 from app.sources.local import homework_section, watch_section
@@ -62,12 +63,20 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
             return []
         return [section] if section else []
 
+    def budget() -> list[Section]:
+        """Section absente si budget-foyer n'est pas configure ou s'il n'y a rien a signaler."""
+        if not settings.budget_url:
+            return []
+        section = safe("budget", "Budget", "💶", lambda: budget_section(client, settings.budget_url))
+        return [section] if section else []
+
     # TODO etape suivante : resume des mails importants (Gmail, lecture seule) une fois l'OAuth fait.
     return [
         safe("agenda", "Agenda du jour", "📅", lambda: agenda_section(client, settings.calendar_url, now)),
         *birthdays(),
         sport_section(now, settings.sport_weekday_time, settings.sport_weekend_label),
         homework_section(session, today, settings.child_name),
+        *budget(),
         safe("results", "Resultats a checker", "🏆", results),
         safe("camera", "Camera (hier)", "📷", lambda: camera_section(client, settings.camera_url, now)),
         watch_section(session, today),
