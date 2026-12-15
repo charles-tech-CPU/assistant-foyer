@@ -246,18 +246,20 @@ onMounted(async () => {
   border: 1px solid var(--border);
 }
 .tabs a.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #000));
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .tabs.status a {
   border-radius: 999px;
   padding: 8px 14px;
 }
 .tabs.status a.active {
-  background: var(--primary-soft);
-  color: var(--primary);
-  border-color: var(--primary);
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  color: color-mix(in srgb, var(--accent) 80%, #000);
+  border-color: var(--accent);
+  box-shadow: none;
 }
 .grid {
   display: grid;

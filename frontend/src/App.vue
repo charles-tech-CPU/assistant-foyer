@@ -1,30 +1,45 @@
 <template>
   <header class="topbar">
-    <h1><a :href="PORTAL_URL" class="back">← Portail</a> Assistant</h1>
+    <div class="brand">
+      <a :href="PORTAL_URL" class="back">← Portail</a>
+      <h1><span aria-hidden="true">🏡</span> Assistant</h1>
+    </div>
     <nav aria-label="Pages">
-      <router-link to="/">Brief du jour</router-link>
-      <router-link to="/devoirs">Devoirs</router-link>
-      <router-link to="/a-regarder">Films, séries, jeux</router-link>
-      <router-link to="/livres">Livres</router-link>
-      <router-link to="/discuter">Discuter</router-link>
-      <router-link to="/pokemon">Pokémon</router-link>
-      <router-link to="/apprendre">Apprendre</router-link>
-      <router-link to="/progres">Progrès</router-link>
+      <router-link
+        v-for="page in PAGES"
+        :key="page.to"
+        :to="page.to"
+        :class="{ current: isCurrent(page) }"
+        :style="{ '--tab': page.color }"
+      >
+        <span class="tab-icon" aria-hidden="true">{{ page.icon }}</span>
+        <span>{{ page.label }}</span>
+      </router-link>
     </nav>
   </header>
-  <main>
+  <main :style="{ '--accent': accent }">
     <router-view />
   </main>
 </template>
 
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { PORTAL_URL } from './portal'
-</script>
 
-<style scoped>
-.back {
-  font-size: 15px;
-  font-weight: 600;
-  margin-right: 10px;
-}
-</style>
+// Onglets : une icone et une couleur chacun ; la couleur de l'onglet ouvert colore aussi la page (--accent).
+const PAGES = [
+  { to: '/', label: 'Brief du jour', icon: '☀️', color: '#f59e0b', exact: true },
+  { to: '/devoirs', label: 'Devoirs', icon: '📚', color: '#10b981' },
+  { to: '/a-regarder', label: 'Films, séries, jeux', icon: '🎬', color: '#ef4444' },
+  { to: '/livres', label: 'Livres', icon: '📖', color: '#8b5cf6' },
+  { to: '/discuter', label: 'Discuter', icon: '💬', color: '#0ea5e9' },
+  { to: '/pokemon', label: 'Pokémon', icon: '⚡', color: '#eab308' },
+  { to: '/apprendre', label: 'Apprendre', icon: '🎓', color: '#6366f1' },
+  { to: '/progres', label: 'Progrès', icon: '📈', color: '#14b8a6' }
+]
+
+const route = useRoute()
+const isCurrent = page => (page.exact ? route.path === page.to : route.path.startsWith(page.to))
+const accent = computed(() => PAGES.find(isCurrent)?.color ?? '#4f46e5')
+</script>

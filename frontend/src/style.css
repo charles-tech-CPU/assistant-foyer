@@ -1,91 +1,166 @@
-/* Meme theme que les autres applis du foyer (calendrier-foyer) : clair, gros contrastes,
-   cibles tactiles larges. Toutes les couleurs passent par ces variables. */
+/* Theme de l'assistant : couleurs franches, relief (ombres en couches, legers degrades), une couleur par
+   onglet (--accent, posee par App.vue sur <main>). Cibles tactiles larges, bons contrastes.
+   Toutes les couleurs passent par ces variables. */
 :root {
-  --bg: #f3f6fb;
+  --bg: #eef1fb;
   --surface: #ffffff;
-  --surface-2: #eef2f8;
-  --border: #d3dce8;
-  --text: #1e2a38;
-  --text-muted: #5b6b7d;
-  --primary: #2f6fdb;
-  --primary-soft: #dce8fd;
+  --surface-2: #f1f3fb;
+  --border: #d9def0;
+  --text: #1b2240;
+  --text-muted: #5a6385;
+  --primary: #4f46e5;
+  --primary-2: #7c3aed;
+  --primary-soft: #e6e4ff;
   --on-primary: #ffffff;
-  --danger: #d64545;
-  --success: #2e9e5b;
-  --warning-bg: #fff6d6;
+  --accent: #4f46e5;
+  --danger: #dc2626;
+  --success: #16a34a;
+  --warning-bg: #fff7d6;
   --warning-border: #f5b700;
-  --shadow: 0 2px 8px rgba(30, 42, 56, 0.08);
+  --shadow: 0 1px 2px rgba(27, 34, 64, 0.06), 0 6px 18px rgba(27, 34, 64, 0.08);
+  --shadow-strong: 0 2px 4px rgba(27, 34, 64, 0.08), 0 14px 32px rgba(27, 34, 64, 0.14);
+  --radius: 18px;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
   color: var(--text);
+  background:
+    radial-gradient(1200px 500px at 10% -10%, #dcd7ff 0%, transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, #ffe1ec 0%, transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
 }
 a { color: var(--primary); text-decoration: none; }
 
 #app { min-height: 100vh; display: flex; flex-direction: column; }
-main { padding: 16px 20px 32px; width: 100%; max-width: 900px; margin: 0 auto; }
+main { padding: 20px 20px 40px; width: 100%; max-width: 1100px; margin: 0 auto; }
 
+/* ----- En-tete : titre, puis les onglets centres ----- */
 .topbar {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 12px;
-  padding: 14px 20px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow);
+  padding: 14px 20px 16px;
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 50%, #7c3aed 100%);
+  box-shadow: 0 8px 24px rgba(49, 46, 129, 0.35);
+  color: #fff;
 }
-.topbar h1 { margin: 0; font-size: 22px; }
-.topbar nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.topbar .brand {
+  width: 100%;
+  max-width: 1100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.topbar .back {
+  position: absolute;
+  left: 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 15px;
+  font-weight: 600;
+}
+.topbar h1 { margin: 0; font-size: 24px; letter-spacing: 0.3px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+.topbar nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .topbar nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 16px;
   border-radius: 999px;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: var(--surface-2);
+  font-weight: 700;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
 }
-.topbar nav a.router-link-exact-active { background: var(--primary); color: var(--on-primary); }
+.topbar nav a:hover { background: rgba(255, 255, 255, 0.24); transform: translateY(-1px); }
+.topbar nav a.current {
+  background: #fff;
+  color: var(--tab);
+  border-color: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25), inset 0 -3px 0 var(--tab);
+  transform: translateY(-2px);
+}
+.tab-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 16px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.topbar nav a.current .tab-icon { background: color-mix(in srgb, var(--tab) 18%, #fff); }
+@media (max-width: 640px) {
+  .topbar .back { position: static; margin-right: auto; }
+  .topbar .brand { justify-content: space-between; }
+  .topbar nav a { padding: 8px 12px; font-size: 14px; }
+}
 
+/* ----- Boutons et champs ----- */
 button {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 12px 18px;
   min-height: 48px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid transparent;
-  background: var(--primary);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 85%, #fff) 0%, var(--primary) 100%);
   color: var(--on-primary);
   cursor: pointer;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--primary) 70%, #000), 0 6px 14px rgba(79, 70, 229, 0.28);
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
 }
-button.secondary { background: var(--surface-2); border-color: var(--border); color: var(--text); }
-button.danger { background: transparent; color: var(--danger); border-color: var(--border); }
-button:active { transform: scale(0.97); }
+button:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+button.secondary {
+  background: linear-gradient(180deg, #fff 0%, var(--surface-2) 100%);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: 0 2px 0 var(--border), 0 4px 10px rgba(27, 34, 64, 0.06);
+}
+button.danger { background: #fff; color: var(--danger); border-color: var(--border); box-shadow: none; }
+button:active { transform: translateY(1px) scale(0.98); box-shadow: none; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 input, select, textarea {
   font-size: 16px;
   padding: 12px;
   min-height: 48px;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-family: inherit;
+  box-shadow: inset 0 1px 2px rgba(27, 34, 64, 0.06);
 }
-input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; accent-color: var(--success); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; accent-color: var(--success); box-shadow: none; }
 
+/* ----- Cartes : relief et liseré de la couleur de la page ----- */
 .card {
-  background: var(--surface);
+  background: linear-gradient(180deg, #fff 0%, #fbfbff 100%);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-top: 4px solid var(--accent);
+  border-radius: var(--radius);
   padding: 16px 18px;
   box-shadow: var(--shadow);
 }
+button.card { border-top: 4px solid var(--accent); box-shadow: var(--shadow); }
+button.card:hover:not(:disabled) { box-shadow: var(--shadow-strong); transform: translateY(-3px); }
 .muted { color: var(--text-muted); }
 /* Libelle lu par les lecteurs d'ecran mais invisible (formulaires a placeholder) */
 .sr-only {
@@ -101,7 +176,14 @@ input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; accent-color:
 }
 .error { color: var(--danger); font-weight: 600; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.page-head h2 { margin: 8px 0; }
+.page-head h2 {
+  margin: 8px 0;
+  font-size: 28px;
+  background: linear-gradient(90deg, var(--accent), var(--primary-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 
 .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin: 12px 0 20px; }
 .form-row > * { flex: 1 1 160px; }
@@ -128,4 +210,5 @@ input[type="checkbox"] { width: 26px; height: 26px; min-height: 0; accent-color:
 }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 3s; }
+  * { transition: none !important; }
 }
