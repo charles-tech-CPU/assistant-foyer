@@ -1,0 +1,663 @@
+"""
+Quiz Pokemon : chaque mode prepare une question a partir de la table pokemon (jamais PokeAPI en direct), garde la
+reponse cachee dans la partie (QuizRound.state), valide les reponses et compte les points. Un indice coute 1 point.
+
+Types de modes :
+- "single" : un nom a trouver (plusieurs acceptes pour "En quoi evolue Evoli ?"), quelques erreurs permises ;
+- "number" : un numero du Pokedex a trouver, avec "plus grand" / "plus petit" ;
+- "list"   : le plus de noms possibles d'un ensemble (1 point par nom trouve) ;
+- "choice" : un choix parmi des propositions, une seule tentative.
+
+Les noms sont acceptes en francais ou en anglais, sans accents ni majuscules, avec une faute de frappe pour les
+noms d'au moins 5 lettres.
+"""
+
+import json
+import random
+import re
+import unicodedata
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import Pokemon, QuizRound
+
+rng = random.Random()
+
+TYPES_FR = {
+    "normal": "Normal",
+    "fire": "Feu",
+    "water": "Eau",
+    "grass": "Plante",
+    "electric": "Électrik",
+    "ice": "Glace",
+    "fighting": "Combat",
+    "poison": "Poison",
+    "ground": "Sol",
+    "flying": "Vol",
+    "psychic": "Psy",
+    "bug": "Insecte",
+    "rock": "Roche",
+    "ghost": "Spectre",
+    "dragon": "Dragon",
+    "dark": "Ténèbres",
+    "steel": "Acier",
+    "fairy": "Fée",
+}
+STATS = {
+    "hp": "PV",
+    "attack": "Attaque",
+    "defense": "Défense",
+    "sp_attack": "Attaque Spéciale",
+    "sp_defense": "Défense Spéciale",
+    "speed": "Vitesse",
+}
+# Criteres du duel : (colonne, question)
+COMPARE = {
+    "hp": "Lequel a le plus de PV ?",
+    "attack": "Lequel a la plus grande Attaque ?",
+    "defense": "Lequel a la plus grande Défense ?",
+    "sp_attack": "Lequel a la plus grande Attaque Spéciale ?",
+    "sp_defense": "Lequel a la plus grande Défense Spéciale ?",
+    "speed": "Lequel est le plus rapide ?",
+    "height": "Lequel est le plus grand ?",
+    "weight": "Lequel est le plus lourd ?",
+}
+HINTS = {
+    "image": "Image en couleur",
+    "silhouette": "Silhouette",
+    "types": "Type(s)",
+    "number": "Numéro du Pokédex",
+    "generation": "Génération",
+    "size": "Taille et poids",
+}
+HINT_COST = 1
+CITE_SECONDS = 90
+CITE_GRACE_SECONDS = 5  # latence entre l'ecran et le serveur
+MAX_TYPO_FREE_LENGTH = 4  # en dessous de 5 lettres, pas de faute toleree
+
+MODES = {
+    "qui": {
+        "label": "Qui est-ce ?",
+        "description": "Une silhouette : trouve le Pokémon. Les indices révèlent l'image, les types, le numéro…",
+        "kind": "single",
+        "base": 5,
+        "maxWrong": 3,
+        "hints": ["image", "types", "number", "generation"],
+    },
+    "types": {
+        "label": "Double type",
+        "description": "Trouve tous les Pokémon de type 1 et type 2 donnés, dans une génération.",
+        "kind": "list",
+        "hints": ["number", "silhouette"],
+    },
+    "generation": {
+        "label": "Toute une génération",
+        "description": "Cite tous les Pokémon d'une génération, au fur et à mesure.",
+        "kind": "list",
+        "hints": ["number", "silhouette"],
+    },
+    "numero": {
+        "label": "Numéro du Pokédex",
+        "description": "Quel Pokémon porte ce numéro ? Ou l'inverse : quel est le numéro de ce Pokémon ?",
+        "kind": "single",
+        "base": 3,
+        "maxWrong": 3,
+        "hints": ["silhouette", "types", "generation"],
+    },
+    "citer": {
+        "label": "Cite un type",
+        "description": f"Cite un maximum de Pokémon d'un type en {CITE_SECONDS} secondes (3 erreurs maximum).",
+        "kind": "list",
+        "hints": ["silhouette"],
+    },
+    "stats": {
+        "label": "Devine par les stats",
+        "description": "Seulement les statistiques, sans image : à toi de reconnaître le Pokémon.",
+        "kind": "single",
+        "base": 6,
+        "maxWrong": 3,
+        "hints": ["size", "types", "generation", "number", "silhouette"],
+    },
+    "compare": {
+        "label": "Duel de stats",
+        "description": "Deux Pokémon : lequel a le plus d'Attaque, est le plus rapide, le plus lourd… ?",
+        "kind": "choice",
+        "base": 1,
+        "hints": [],
+    },
+    "evolution": {
+        "label": "Évolutions",
+        "description": "En quoi évolue ce Pokémon ? Ou de quel Pokémon évolue-t-il ?",
+        "kind": "single",
+        "base": 4,
+        "maxWrong": 3,
+        "hints": ["silhouette", "types", "number"],
+    },
+    "intrus": {
+        "label": "L'intrus",
+        "description": "Quatre Pokémon : trois partagent un type, lequel est l'intrus ?",
+        "kind": "choice",
+        "base": 2,
+        "hints": ["types"],
+    },
+}
+# Le numero vers le nom : a la place, il faut donner un numero (plus grand / plus petit) avec 5 essais.
+NUMBER_MAX_WRONG = 5
+
+
+class QuizError(ValueError):
+    """Demande impossible (mode inconnu, generation vide, Pokedex pas importe...)."""
+
+
+# ----- Noms -----
+
+
+def plain(name: str) -> str:
+    """'Nidoran♀' -> 'nidoranf', 'M. Mime' -> 'mmime', 'Électhor' -> 'electhor'."""
+    text = name.replace("♀", "f").replace("♂", "m")
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().casefold()
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+def _distance(a: str, b: str) -> int:
+    """Distance de Levenshtein (petits mots : pas besoin de plus rapide)."""
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        current = [i]
+        for j, cb in enumerate(b, start=1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    return previous[-1]
+
+
+def _close(text: str, name: str) -> bool:
+    return len(name) > MAX_TYPO_FREE_LENGTH and _distance(text, name) <= 1
+
+
+def recognize(answer: str, pokemons: list[Pokemon], candidates: set[int] | None = None) -> list[int]:
+    """
+    Les Pokemon que designe la reponse : nom exact (francais ou anglais), sinon a une faute pres parmi les
+    candidats (les reponses attendues), puis parmi tous.
+    """
+    text = plain(answer)
+    if not text:
+        return []
+    exact = [p.id for p in pokemons if text in (plain(p.name_fr), plain(p.name_en))]
+    if exact:
+        return exact
+    for pool in ([p for p in pokemons if p.id in candidates] if candidates else [], pokemons):
+        close = [p.id for p in pool if _close(text, plain(p.name_fr)) or _close(text, plain(p.name_en))]
+        if close:
+            return close
+    return []
+
+
+# ----- Donnees -----
+
+
+def types_fr(p: Pokemon) -> list[str]:
+    return [TYPES_FR.get(t, t) for t in (p.type1, p.type2) if t]
+
+
+def summary(p: Pokemon, image: bool = True) -> dict:
+    return {
+        "id": p.id,
+        "name": p.name_fr,
+        "imageUrl": p.image_url if image else None,
+        "types": types_fr(p),
+        "generation": p.generation,
+    }
+
+
+def _all(session: Session, generation: int | None = None) -> list[Pokemon]:
+    query = select(Pokemon).order_by(Pokemon.id)
+    if generation:
+        query = query.where(Pokemon.generation == generation)
+    return list(session.scalars(query).all())
+
+
+def status(session: Session) -> dict:
+    count = session.scalar(select(func.count()).select_from(Pokemon)) or 0
+    generations = session.scalars(select(Pokemon.generation).distinct().order_by(Pokemon.generation)).all()
+    imported = session.scalar(select(func.max(Pokemon.imported_at)))
+    return {
+        "count": count,
+        "generations": list(generations),
+        "importedAt": imported.isoformat(timespec="minutes") if imported else None,
+        "types": [{"value": k, "label": v} for k, v in TYPES_FR.items()],
+    }
+
+
+def modes() -> list[dict]:
+    return [
+        {
+            "key": key,
+            "label": m["label"],
+            "description": m["description"],
+            "kind": m["kind"],
+            "hints": [{"kind": h, "label": HINTS[h]} for h in m["hints"]],
+        }
+        for key, m in MODES.items()
+    ]
+
+
+# ----- Questions -----
+
+
+def _pool(session: Session, generation: int | None) -> list[Pokemon]:
+    pool = _all(session, generation)
+    if pool:
+        return pool
+    if generation and session.scalar(select(func.count()).select_from(Pokemon)):
+        raise QuizError(f"Aucun Pokémon importé pour la génération {generation}.")
+    raise QuizError("Le Pokédex est vide : lance d'abord l'import (python -m app.pokemon.importer).")
+
+
+def _new_state(question: dict, answer: list[int], **extra) -> dict:
+    return {"question": question, "answer": answer, "found": [], "wrong": 0, "hints": [], "feedback": None, **extra}
+
+
+def _question_qui(session: Session, generation: int | None, **_) -> dict:
+    p = rng.choice(_pool(session, generation))
+    return _new_state({"prompt": "Qui est-ce ?", "imageUrl": p.image_url, "silhouette": True}, [p.id])
+
+
+def _question_stats(session: Session, generation: int | None, **_) -> dict:
+    p = rng.choice(_pool(session, generation))
+    stats = [{"label": label, "value": getattr(p, column)} for column, label in STATS.items()]
+    question = {
+        "prompt": "Quel Pokémon a ces statistiques ?",
+        "stats": stats,
+        "total": sum(s["value"] for s in stats),
+    }
+    return _new_state(question, [p.id])
+
+
+def _question_numero(session: Session, generation: int | None, **_) -> dict:
+    p = rng.choice(_pool(session, generation))
+    if rng.random() < 0.5:
+        return _new_state({"prompt": f"Quel Pokémon porte le numéro {p.id} ?", "number": p.id}, [p.id])
+    question = {"prompt": f"Quel est le numéro de {p.name_fr} dans le Pokédex ?", "name": p.name_fr, "askNumber": True}
+    return _new_state(question, [p.id], kind="number", maxWrong=NUMBER_MAX_WRONG)
+
+
+def _question_types(session: Session, generation: int | None, **_) -> dict:
+    gen = generation or rng.choice(status(session)["generations"] or [0])
+    pool = _pool(session, gen)
+    pairs = sorted({(p.type1, p.type2) for p in pool if p.type2})
+    if not pairs:
+        raise QuizError("Aucun Pokémon à double type dans cette génération.")
+    type1, type2 = rng.choice(pairs)
+    answer = [p.id for p in pool if p.type1 == type1 and p.type2 == type2]
+    question = {
+        "prompt": (
+            f"Génération {gen} : quels Pokémon sont de type 1 {TYPES_FR[type1]} et de type 2 {TYPES_FR[type2]} ?"
+        ),
+        "generation": gen,
+        "count": len(answer),
+    }
+    return _new_state(question, answer)
+
+
+def _question_generation(session: Session, generation: int | None, **_) -> dict:
+    gen = generation or rng.choice(status(session)["generations"] or [0])
+    answer = [p.id for p in _pool(session, gen)]
+    question = {"prompt": f"Cite tous les Pokémon de la génération {gen}.", "generation": gen, "count": len(answer)}
+    return _new_state(question, answer)
+
+
+def _question_citer(session: Session, generation: int | None, now: datetime, type_: str | None = None, **_) -> dict:
+    pool = _pool(session, generation)
+    chosen = type_ if type_ in TYPES_FR else rng.choice(sorted({p.type1 for p in pool}))
+    answer = [p.id for p in pool if chosen in (p.type1, p.type2)]
+    where = f" de la génération {generation}" if generation else ""
+    question = {
+        "prompt": f"Cite un maximum de Pokémon de type {TYPES_FR[chosen]}{where} !",
+        "count": len(answer),
+        "seconds": CITE_SECONDS,
+    }
+    deadline = (now + timedelta(seconds=CITE_SECONDS)).replace(tzinfo=None).isoformat(timespec="seconds")
+    return _new_state(question, answer, deadline=deadline, maxWrong=3)
+
+
+def _question_compare(session: Session, generation: int | None, **_) -> dict:
+    pool = _pool(session, generation)
+    if len(pool) < 2:
+        raise QuizError("Pas assez de Pokémon pour un duel.")
+    column = rng.choice(list(COMPARE))
+    for _attempt in range(50):
+        a, b = rng.sample(pool, 2)
+        if getattr(a, column) != getattr(b, column):
+            break
+    else:
+        raise QuizError("Impossible de trouver un duel sans égalité.")
+    winner = "a" if getattr(a, column) > getattr(b, column) else "b"
+    question = {
+        "prompt": COMPARE[column],
+        "choices": [{"key": "a", **summary(a)}, {"key": "b", **summary(b)}],
+    }
+    values = {"a": _measure(a, column), "b": _measure(b, column)}
+    return _new_state(question, [a.id if winner == "a" else b.id], choice=winner, values=values)
+
+
+def _measure(p: Pokemon, column: str) -> str:
+    if column == "height":
+        return f"{p.height / 10:g} m"
+    if column == "weight":
+        return f"{p.weight / 10:g} kg"
+    return str(getattr(p, column))
+
+
+def _question_evolution(session: Session, generation: int | None, **_) -> dict:
+    everyone = {p.id: p for p in _all(session)}
+    pool = _pool(session, generation)
+    children: dict[int, list[int]] = {}
+    for p in everyone.values():
+        if p.evolves_from:
+            children.setdefault(p.evolves_from, []).append(p.id)
+    candidates = [p for p in pool if p.id in children or (p.evolves_from and p.evolves_from in everyone)]
+    if not candidates:
+        raise QuizError("Aucune évolution connue dans cette génération.")
+    p = rng.choice(candidates)
+    has_parent = bool(p.evolves_from and p.evolves_from in everyone)
+    if p.id in children and (not has_parent or rng.random() < 0.5):
+        answer = sorted(children[p.id])
+        prompt = f"En quoi évolue {p.name_fr} ?"
+    else:
+        answer = [p.evolves_from]
+        prompt = f"De quel Pokémon évolue {p.name_fr} ?"
+    return _new_state({"prompt": prompt, "name": p.name_fr, "imageUrl": p.image_url}, answer)
+
+
+def _question_intrus(session: Session, generation: int | None, **_) -> dict:
+    pool = _pool(session, generation)
+    by_type: dict[str, list[Pokemon]] = {}
+    for p in pool:
+        for t in (p.type1, p.type2):
+            if t:
+                by_type.setdefault(t, []).append(p)
+    usable = [t for t, members in by_type.items() if len(members) >= 3 and len(members) < len(pool)]
+    if not usable:
+        raise QuizError("Pas assez de Pokémon pour trouver l'intrus.")
+    shared = rng.choice(sorted(usable))
+    group = rng.sample(by_type[shared], 3)
+    intruder = rng.choice([p for p in pool if shared not in (p.type1, p.type2)])
+    choices = [*group, intruder]
+    rng.shuffle(choices)
+    question = {"prompt": "Trois de ces Pokémon partagent un type : lequel est l'intrus ?"}
+    question["choices"] = [{"key": str(p.id), **summary(p), "types": []} for p in choices]
+    return _new_state(question, [intruder.id], choice=str(intruder.id), shared=shared)
+
+
+QUESTIONS = {
+    "qui": _question_qui,
+    "types": _question_types,
+    "generation": _question_generation,
+    "numero": _question_numero,
+    "citer": _question_citer,
+    "stats": _question_stats,
+    "compare": _question_compare,
+    "evolution": _question_evolution,
+    "intrus": _question_intrus,
+}
+
+
+# ----- Parties -----
+
+
+def _state(round_: QuizRound) -> dict:
+    return json.loads(round_.state)
+
+
+def _save(round_: QuizRound, state: dict) -> None:
+    round_.state = json.dumps(state, ensure_ascii=False)
+
+
+def kind_of(round_: QuizRound, state: dict) -> str:
+    return state.get("kind") or MODES[round_.mode]["kind"]
+
+
+def start(
+    session: Session, person: int, mode: str, now: datetime, generation: int | None = None, type_: str | None = None
+) -> QuizRound:
+    if mode not in MODES:
+        raise QuizError(f"Mode inconnu : {mode}")
+    state = QUESTIONS[mode](session, generation, now=now, type_=type_)
+    round_ = QuizRound(person_id=person, mode=mode, points=0, finished=False, started_at=now.replace(tzinfo=None))
+    _save(round_, state)
+    session.add(round_)
+    session.commit()
+    return round_
+
+
+def _hint_cost(state: dict) -> int:
+    return HINT_COST * len(state["hints"])
+
+
+def _finish(round_: QuizRound, state: dict, points: int, now: datetime) -> None:
+    round_.points = max(0, points)
+    round_.finished = True
+    round_.finished_at = now.replace(tzinfo=None)
+    _save(round_, state)
+
+
+def _expired(state: dict, now: datetime) -> bool:
+    deadline = state.get("deadline")
+    if not deadline:
+        return False
+    limit = datetime.fromisoformat(deadline) + timedelta(seconds=CITE_GRACE_SECONDS)
+    return now.replace(tzinfo=None) > limit
+
+
+def _list_points(state: dict) -> int:
+    return len(state["found"]) - _hint_cost(state)
+
+
+def check_time(session: Session, round_: QuizRound, now: datetime) -> None:
+    """Partie chronometree terminee si le temps est ecoule (meme sans nouvelle reponse)."""
+    state = _state(round_)
+    if not round_.finished and _expired(state, now):
+        state["feedback"] = {"ok": False, "message": "Temps écoulé !"}
+        _finish(round_, state, _list_points(state), now)
+        session.commit()
+
+
+def answer(session: Session, round_: QuizRound, value: str, now: datetime) -> None:
+    if round_.finished:
+        raise QuizError("Cette partie est terminée.")
+    state = _state(round_)
+    kind = kind_of(round_, state)
+    value = (value or "").strip()
+    if kind == "choice":
+        _answer_choice(round_, state, value, now)
+    elif kind == "number":
+        _answer_number(round_, state, value, now)
+    elif kind == "list":
+        if _expired(state, now):
+            state["feedback"] = {"ok": False, "message": "Temps écoulé !"}
+            _finish(round_, state, _list_points(state), now)
+        else:
+            _answer_list(session, round_, state, value, now)
+    else:
+        _answer_single(session, round_, state, value, now)
+    _save(round_, state)
+    session.commit()
+
+
+def _answer_choice(round_: QuizRound, state: dict, value: str, now: datetime) -> None:
+    ok = value == state["choice"]
+    state["feedback"] = {"ok": ok, "message": "Bravo !" if ok else "Raté !"}
+    _finish(round_, state, MODES[round_.mode]["base"] - _hint_cost(state) if ok else 0, now)
+
+
+def _answer_number(round_: QuizRound, state: dict, value: str, now: datetime) -> None:
+    if not value.isdigit():
+        state["feedback"] = {"ok": False, "message": "Donne un numéro."}
+        return
+    target = state["answer"][0]
+    if int(value) == target:
+        state["feedback"] = {"ok": True, "message": "Bravo !"}
+        _finish(round_, state, max(1, MODES[round_.mode]["base"] - _hint_cost(state) - state["wrong"] // 2), now)
+        return
+    state["wrong"] += 1
+    direction = "plus grand" if target > int(value) else "plus petit"
+    state["feedback"] = {"ok": False, "message": f"Non, c'est {direction} que {value}."}
+    if state["wrong"] >= state["maxWrong"]:
+        _finish(round_, state, 0, now)
+
+
+def _answer_single(session: Session, round_: QuizRound, state: dict, value: str, now: datetime) -> None:
+    pokemons = _all(session)
+    expected = set(state["answer"])
+    ids = recognize(value, pokemons, expected)
+    if expected & set(ids):
+        state["found"] = sorted(expected & set(ids))[:1]
+        state["feedback"] = {"ok": True, "message": "Bravo !"}
+        mode = MODES[round_.mode]
+        _finish(round_, state, max(1, mode["base"] - _hint_cost(state) - state["wrong"]), now)
+        return
+    if not ids:
+        state["feedback"] = {"ok": False, "message": f"Je ne connais pas « {value} »."}
+        return
+    state["wrong"] += 1
+    name = next(p.name_fr for p in pokemons if p.id == ids[0])
+    state["feedback"] = {"ok": False, "message": f"Non, ce n'est pas {name}."}
+    if state["wrong"] >= MODES[round_.mode]["maxWrong"]:
+        _finish(round_, state, 0, now)
+
+
+def _answer_list(session: Session, round_: QuizRound, state: dict, value: str, now: datetime) -> None:
+    pokemons = _all(session)
+    expected = set(state["answer"])
+    remaining = expected - set(state["found"])
+    ids = recognize(value, pokemons, remaining)
+    new = [i for i in ids if i in remaining]
+    if new:
+        state["found"].append(new[0])
+        name = next(p.name_fr for p in pokemons if p.id == new[0])
+        state["feedback"] = {"ok": True, "message": f"{name} : oui !"}
+        if len(state["found"]) == len(expected):
+            state["feedback"] = {"ok": True, "message": "Tu les as tous trouvés, bravo !"}
+            _finish(round_, state, _list_points(state), now)
+        return
+    if set(ids) & expected:
+        state["feedback"] = {"ok": False, "message": "Déjà trouvé."}
+        return
+    if not ids:
+        state["feedback"] = {"ok": False, "message": f"Je ne connais pas « {value} »."}
+        return
+    state["wrong"] += 1
+    name = next(p.name_fr for p in pokemons if p.id == ids[0])
+    state["feedback"] = {"ok": False, "message": f"{name} : non."}
+    if state.get("maxWrong") and state["wrong"] >= state["maxWrong"]:
+        state["feedback"] = {"ok": False, "message": f"{name} : non. Plus d'essai !"}
+        _finish(round_, state, _list_points(state), now)
+
+
+def hint(session: Session, round_: QuizRound, kind: str) -> None:
+    if round_.finished:
+        raise QuizError("Cette partie est terminée.")
+    if kind not in MODES[round_.mode]["hints"]:
+        raise QuizError(f"Indice indisponible : {kind}")
+    state = _state(round_)
+    list_mode = kind_of(round_, state) == "list"
+    if not list_mode and any(h["kind"] == kind for h in state["hints"]):
+        raise QuizError("Indice déjà pris.")
+    pokemons = {p.id: p for p in _all(session)}
+    if round_.mode == "intrus":
+        target = None
+    elif list_mode:
+        remaining = sorted(set(state["answer"]) - set(state["found"]))
+        if not remaining:
+            raise QuizError("Il ne reste rien à trouver.")
+        # Le plus petit numero restant : l'indice suivant porte sur un autre Pokemon si on le trouve.
+        target = pokemons[remaining[0]] if kind == "number" else pokemons[rng.choice(remaining)]
+    else:
+        target = pokemons[state["answer"][0]]
+    state["hints"].append({"kind": kind, "label": HINTS[kind], "value": _hint_value(kind, target, state)})
+    _save(round_, state)
+    session.commit()
+
+
+def _hint_value(kind: str, p: Pokemon | None, state: dict) -> object:
+    if p is None:  # intrus : le type commun
+        return TYPES_FR[state["shared"]]
+    if kind in ("image", "silhouette"):
+        return p.image_url
+    if kind == "types":
+        return " / ".join(types_fr(p))
+    if kind == "number":
+        return p.id
+    if kind == "generation":
+        return p.generation
+    return f"{p.height / 10:g} m, {p.weight / 10:g} kg"  # size
+
+
+def give_up(session: Session, round_: QuizRound, now: datetime) -> None:
+    """Abandon (ou "j'ai fini" dans une liste) : les noms trouves comptent, la reponse est devoilee."""
+    if round_.finished:
+        return
+    state = _state(round_)
+    points = _list_points(state) if kind_of(round_, state) == "list" else 0
+    state["feedback"] = {"ok": None, "message": "Partie terminée."}
+    _finish(round_, state, points, now)
+    session.commit()
+
+
+def view(session: Session, round_: QuizRound) -> dict:
+    """La partie telle que l'ecran la voit : la reponse n'apparait qu'une fois la partie terminee."""
+    state = _state(round_)
+    mode = MODES[round_.mode]
+    pokemons = {p.id: p for p in _all(session)} if state["found"] or round_.finished else {}
+    taken = {h["kind"] for h in state["hints"]}
+    kind = kind_of(round_, state)
+    result = {
+        "id": round_.id,
+        "mode": round_.mode,
+        "label": mode["label"],
+        "kind": kind,
+        "question": state["question"],
+        "hints": state["hints"],
+        "availableHints": [{"kind": h, "label": HINTS[h]} for h in mode["hints"] if kind == "list" or h not in taken],
+        "hintCost": HINT_COST,
+        "found": [summary(pokemons[i]) for i in state["found"] if i in pokemons],
+        "wrong": state["wrong"],
+        "maxWrong": state.get("maxWrong") or mode.get("maxWrong"),
+        "deadline": state.get("deadline"),
+        "feedback": state.get("feedback"),
+        "finished": round_.finished,
+        "points": round_.points,
+        "solution": None,
+    }
+    if round_.finished:
+        result["solution"] = [summary(pokemons[i]) for i in state["answer"] if i in pokemons]
+        if "values" in state:
+            result["values"] = state["values"]
+        if "shared" in state:
+            result["shared"] = TYPES_FR[state["shared"]]
+        if round_.mode == "intrus":  # les types se devoilent a la fin
+            choices = [{**c, "types": types_fr(pokemons[int(c["key"])])} for c in state["question"]["choices"]]
+            result["question"] = {**state["question"], "choices": choices}
+    return result
+
+
+def scores(session: Session, person: int) -> list[dict]:
+    """Par mode : points cumules, parties jouees, meilleure partie."""
+    rows = session.execute(
+        select(QuizRound.mode, func.sum(QuizRound.points), func.count(), func.max(QuizRound.points))
+        .where(QuizRound.person_id == person, QuizRound.finished.is_(True))
+        .group_by(QuizRound.mode)
+    ).all()
+    by_mode = {r[0]: r for r in rows}
+    return [
+        {
+            "mode": key,
+            "label": m["label"],
+            "points": int(by_mode[key][1]) if key in by_mode else 0,
+            "played": int(by_mode[key][2]) if key in by_mode else 0,
+            "best": int(by_mode[key][3]) if key in by_mode else 0,
+        }
+        for key, m in MODES.items()
+    ]

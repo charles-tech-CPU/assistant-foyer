@@ -115,3 +115,49 @@ class DiscoverSwipe(Base):
     seen: Mapped[bool] = mapped_column(Boolean)
     related: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Pokemon(Base):
+    """
+    Un Pokemon du Pokedex national (forme par defaut), importe une fois depuis PokeAPI (app/pokemon/importer.py) :
+    les quiz ne l'interrogent jamais en direct. Taille en decimetres et poids en hectogrammes, comme PokeAPI.
+    """
+
+    __tablename__ = "pokemon"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)  # numero du Pokedex national
+    name_fr: Mapped[str] = mapped_column(String(60))
+    name_en: Mapped[str] = mapped_column(String(60))
+    generation: Mapped[int] = mapped_column(Integer, index=True)
+    type1: Mapped[str] = mapped_column(String(20))  # nom anglais PokeAPI : fire, water...
+    type2: Mapped[str] = mapped_column(String(20), nullable=True)
+    hp: Mapped[int] = mapped_column(Integer)
+    attack: Mapped[int] = mapped_column(Integer)
+    defense: Mapped[int] = mapped_column(Integer)
+    sp_attack: Mapped[int] = mapped_column(Integer)
+    sp_defense: Mapped[int] = mapped_column(Integer)
+    speed: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    weight: Mapped[int] = mapped_column(Integer)
+    image_url: Mapped[str] = mapped_column(String(300), nullable=True)
+    evolves_from: Mapped[int] = mapped_column(Integer, nullable=True)  # numero du Pokemon d'avant
+    chain_id: Mapped[int] = mapped_column(Integer, nullable=True)  # meme chaine = meme famille d'evolution
+    imported_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class QuizRound(Base):
+    """
+    Une partie de quiz Pokemon d'une personne du foyer : question, reponse cachee, indices et erreurs (state, JSON).
+    Les scores par personne et par mode sont la somme des points des parties terminees.
+    """
+
+    __tablename__ = "quiz_round"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer, index=True)
+    mode: Mapped[str] = mapped_column(String(20), index=True)
+    state: Mapped[str] = mapped_column(Text)
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    finished: Mapped[bool] = mapped_column(Boolean, default=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)

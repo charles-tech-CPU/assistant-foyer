@@ -1,0 +1,421 @@
+from datetime import timedelta
+
+import httpx
+import pytest
+
+from app.models import Pokemon
+from app.pokemon import importer, quiz
+from tests.conftest import NOW
+
+ME, WIFE = 1, 2
+API = "https://pokeapi.co/api/v2"
+
+
+def mon(dex, fr, en, gen, type1, type2=None, evolves_from=None, **stats):
+    base = {"hp": 50, "attack": 50, "defense": 50, "sp_attack": 50, "sp_defense": 50, "speed": 50}
+    return Pokemon(
+        id=dex,
+        name_fr=fr,
+        name_en=en,
+        generation=gen,
+        type1=type1,
+        type2=type2,
+        **{**base, **stats},
+        height=10,
+        weight=100,
+        image_url=f"https://img/{dex}.png",
+        evolves_from=evolves_from,
+        chain_id=1,
+        imported_at=NOW.replace(tzinfo=None),
+    )
+
+
+POKEDEX = [
+    (1, "Bulbizarre", "Bulbasaur", 1, "grass", "poison", None, {"hp": 45, "attack": 49}),
+    (2, "Herbizarre", "Ivysaur", 1, "grass", "poison", 1, {"hp": 60, "attack": 62}),
+    (3, "Florizarre", "Venusaur", 1, "grass", "poison", 2, {"hp": 80}),
+    (4, "Salamèche", "Charmander", 1, "fire", None, None, {}),
+    (5, "Reptincel", "Charmeleon", 1, "fire", None, 4, {}),
+    (6, "Dracaufeu", "Charizard", 1, "fire", "flying", 5, {}),
+    (7, "Carapuce", "Squirtle", 1, "water", None, None, {}),
+    (25, "Pikachu", "Pikachu", 1, "electric", None, 172, {}),
+    (29, "Nidoran♀", "Nidoran♀", 1, "poison", None, None, {}),
+    (32, "Nidoran♂", "Nidoran♂", 1, "poison", None, None, {}),
+    (122, "M. Mime", "Mr. Mime", 1, "psychic", "fairy", None, {}),
+    (133, "Évoli", "Eevee", 1, "normal", None, None, {}),
+    (134, "Aquali", "Vaporeon", 1, "water", None, 133, {}),
+    (135, "Voltali", "Jolteon", 1, "electric", None, 133, {}),
+    (172, "Pichu", "Pichu", 2, "electric", None, None, {}),
+]
+
+
+class FakeRng:
+    """Tirage previsible : choice prend l'element `index`, random() renvoie `roll`, pas de melange."""
+
+    def __init__(self, index=0, roll=0.0):
+        self.index, self.roll = index, roll
+
+    def choice(self, seq):
+        return list(seq)[self.index % len(seq)]
+
+    def random(self):
+        return self.roll
+
+    def sample(self, seq, k):
+        return list(seq)[:k]
+
+    def shuffle(self, seq):
+        pass
+
+
+@pytest.fixture
+def pokedex(session):
+    for dex, fr, en, gen, t1, t2, parent, stats in POKEDEX:
+        session.add(mon(dex, fr, en, gen, t1, t2, parent, **stats))
+    session.commit()
+
+
+@pytest.fixture
+def pick(monkeypatch):
+    def set_rng(index=0, roll=0.0):
+        monkeypatch.setattr(quiz, "rng", FakeRng(index, roll))
+
+    set_rng()
+    return set_rng
+
+
+def start(client, mode, person=ME, **options):
+    r = client.post("/api/pokemon/rounds", json={"person": person, "mode": mode, **options})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def answer(client, round_, text):
+    r = client.post(f"/api/pokemon/rounds/{round_['id']}/answer", json={"answer": text})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def hint(client, round_, kind):
+    r = client.post(f"/api/pokemon/rounds/{round_['id']}/hint", json={"kind": kind})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def scores(client, person=ME):
+    rows = client.get("/api/pokemon/scores", params={"person": person}).json()
+    return {r["mode"]: (r["points"], r["played"], r["best"]) for r in rows}
+
+
+# ----- Noms -----
+
+
+def test_reconnaissance_des_noms(session, pokedex):
+    everyone = quiz._all(session)
+    assert quiz.recognize("salameche", everyone) == [4]
+    assert quiz.recognize("Charmander", everyone) == [4]  # anglais
+    assert quiz.recognize("Salamche", everyone) == [4]  # une faute
+    assert quiz.recognize("Salmche", everyone) == []  # deux fautes
+    assert quiz.recognize("mmime", everyone) == quiz.recognize("Mr Mime", everyone) == [122]
+    assert quiz.recognize("Nidoran♂", everyone) == [32]
+    assert quiz.recognize("Nidoran", everyone) == [29, 32]  # sans le symbole : les deux (une lettre d'ecart)
+    assert quiz.recognize("Pichi", everyone) == [172]  # 5 lettres : une faute toleree
+    assert quiz.recognize("Pika", everyone) == []  # 4 lettres : pas de faute toleree
+    assert quiz.recognize("", everyone) == []
+    # Faute de frappe : d'abord parmi les reponses attendues.
+    assert quiz.recognize("Herbizare", everyone, {2}) == [2]
+
+
+def test_statut_et_modes(client, pokedex):
+    st = client.get("/api/pokemon/status").json()
+    assert st["count"] == 15
+    assert st["generations"] == [1, 2]
+    assert st["types"][1] == {"value": "fire", "label": "Feu"}
+    modes = client.get("/api/pokemon/modes").json()
+    assert [m["key"] for m in modes] == [
+        "qui",
+        "types",
+        "generation",
+        "numero",
+        "citer",
+        "stats",
+        "compare",
+        "evolution",
+        "intrus",
+    ]
+    assert modes[0]["hints"][0] == {"kind": "image", "label": "Image en couleur"}
+
+
+# ----- Modes -----
+
+
+def test_qui_est_ce(client, pokedex, pick):
+    r = start(client, "qui", generation=1)
+    assert r["question"] == {"prompt": "Qui est-ce ?", "imageUrl": "https://img/1.png", "silhouette": True}
+    assert r["solution"] is None  # la reponse reste cachee
+    assert [h["kind"] for h in r["availableHints"]] == ["image", "types", "number", "generation"]
+
+    r = answer(client, r, "Carapuce")
+    assert r["feedback"] == {"ok": False, "message": "Non, ce n'est pas Carapuce."}
+    r = answer(client, r, "Toto")
+    assert r["feedback"]["message"] == "Je ne connais pas « Toto »."
+    assert r["wrong"] == 1  # un nom inconnu ne compte pas comme erreur
+
+    r = hint(client, r, "types")
+    assert r["hints"] == [{"kind": "types", "label": "Type(s)", "value": "Plante / Poison"}]
+    assert "types" not in [h["kind"] for h in r["availableHints"]]
+    assert client.post(f"/api/pokemon/rounds/{r['id']}/hint", json={"kind": "types"}).status_code == 409
+
+    r = answer(client, r, "bulbizare")  # une faute
+    assert r["finished"]
+    assert r["points"] == 3  # 5 - 1 indice - 1 erreur
+    assert r["solution"][0]["name"] == "Bulbizarre"
+    assert client.post(f"/api/pokemon/rounds/{r['id']}/answer", json={"answer": "x"}).status_code == 409
+    assert scores(client)["qui"] == (3, 1, 3)
+    assert scores(client, WIFE)["qui"] == (0, 0, 0)  # score par personne
+
+
+def test_trop_d_erreurs_et_abandon(client, pokedex, pick):
+    r = start(client, "stats", generation=1)
+    assert r["question"]["stats"][0] == {"label": "PV", "value": 45}
+    assert "imageUrl" not in r["question"]
+    for name in ("Carapuce", "Pikachu", "Évoli"):
+        r = answer(client, r, name)
+    assert r["finished"] and r["points"] == 0
+
+    r = start(client, "qui")
+    r = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()
+    assert r["finished"] and r["points"] == 0
+    assert r["solution"][0]["name"] == "Bulbizarre"
+    assert scores(client)["qui"] == (0, 1, 0)
+
+
+def test_numero_dans_les_deux_sens(client, pokedex, pick):
+    pick(index=7, roll=0.0)  # Pikachu, numero -> nom
+    r = start(client, "numero")
+    assert r["question"]["prompt"] == "Quel Pokémon porte le numéro 25 ?"
+    assert r["kind"] == "single"
+    assert answer(client, r, "pikachu")["points"] == 3
+
+    pick(index=7, roll=0.9)  # nom -> numero
+    r = start(client, "numero")
+    assert r["kind"] == "number"
+    assert r["question"]["prompt"] == "Quel est le numéro de Pikachu dans le Pokédex ?"
+    assert answer(client, r, "dix")["feedback"]["message"] == "Donne un numéro."
+    assert answer(client, r, "10")["feedback"]["message"] == "Non, c'est plus grand que 10."
+    assert answer(client, r, "30")["feedback"]["message"] == "Non, c'est plus petit que 30."
+    r = answer(client, r, "25")
+    assert r["points"] == 2  # 3 - 2 erreurs / 2
+
+    r = start(client, "numero")
+    for guess in ("1", "2", "3", "4", "5"):
+        r = answer(client, r, guess)
+    assert r["finished"] and r["points"] == 0 and r["maxWrong"] == 5
+
+
+def test_double_type(client, pokedex, pick):
+    pick(index=1)  # (grass, poison)
+    r = start(client, "types", generation=1)
+    assert r["question"]["prompt"] == ("Génération 1 : quels Pokémon sont de type 1 Plante et de type 2 Poison ?")
+    assert r["question"]["count"] == 3
+    r = answer(client, r, "Bulbizarre")
+    assert r["feedback"] == {"ok": True, "message": "Bulbizarre : oui !"}
+    assert answer(client, r, "bulbizarre")["feedback"]["message"] == "Déjà trouvé."
+    r = answer(client, r, "Pikachu")
+    assert (r["wrong"], r["feedback"]["message"]) == (1, "Pikachu : non.")
+    r = hint(client, r, "number")  # le plus petit numero restant
+    assert r["hints"][-1]["value"] == 2
+    r = hint(client, r, "number")  # repetable dans un mode liste
+    assert [h["kind"] for h in r["availableHints"]] == ["number", "silhouette"]
+    r = answer(client, r, "Herbizare")
+    r = answer(client, r, "Venusaur")
+    assert r["finished"]
+    assert r["feedback"]["message"] == "Tu les as tous trouvés, bravo !"
+    assert r["points"] == 1  # 3 trouves - 2 indices
+    assert [p["name"] for p in r["found"]] == ["Bulbizarre", "Herbizarre", "Florizarre"]
+
+
+def test_toute_une_generation(client, pokedex, pick):
+    r = start(client, "generation", generation=2)
+    assert r["question"] == {"prompt": "Cite tous les Pokémon de la génération 2.", "generation": 2, "count": 1}
+    r = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()  # rien trouve
+    assert r["points"] == 0
+    assert [p["name"] for p in r["solution"]] == ["Pichu"]
+
+    r = start(client, "generation", generation=1)
+    answer(client, r, "Pikachu")
+    r = answer(client, r, "Carapuce")
+    r = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()
+    assert r["points"] == 2
+    assert scores(client)["generation"] == (2, 2, 2)
+
+
+def test_cite_un_type_chronometre(client, pokedex, pick, clock):
+    r = start(client, "citer", type="electric")
+    assert r["question"]["prompt"] == "Cite un maximum de Pokémon de type Électrik !"
+    assert r["question"]["count"] == 3  # Pikachu, Voltali, Pichu (toutes generations)
+    assert r["deadline"] == "2027-01-19T06:01:30"
+    answer(client, r, "Pikachu")
+    clock["now"] = NOW + timedelta(seconds=94)  # dans le delai de grace
+    r = answer(client, r, "Pichu")
+    assert len(r["found"]) == 2 and not r["finished"]
+    clock["now"] = NOW + timedelta(seconds=96)
+    r = answer(client, r, "Voltali")
+    assert r["finished"] and r["feedback"]["message"] == "Temps écoulé !"
+    assert r["points"] == 2
+
+    # Temps ecoule sans nouvelle reponse : la partie se termine a la lecture.
+    clock["now"] = NOW
+    r = start(client, "citer", type="electric")
+    clock["now"] = NOW + timedelta(minutes=5)
+    assert client.get(f"/api/pokemon/rounds/{r['id']}").json()["finished"]
+
+    # 3 erreurs : fin de partie.
+    clock["now"] = NOW
+    r = start(client, "citer", type="electric")
+    answer(client, r, "Pikachu")
+    for name in ("Carapuce", "Évoli", "Salamèche"):
+        r = answer(client, r, name)
+    assert r["finished"] and r["points"] == 1
+    assert r["feedback"]["message"] == "Salamèche : non. Plus d'essai !"
+
+
+def test_duel_de_stats(client, pokedex, pick):
+    r = start(client, "compare", generation=1)  # PV : Bulbizarre 45, Herbizarre 60
+    assert r["question"]["prompt"] == "Lequel a le plus de PV ?"
+    assert [c["key"] for c in r["question"]["choices"]] == ["a", "b"]
+    r = answer(client, r, "b")
+    assert r["finished"] and r["points"] == 1
+    assert r["values"] == {"a": "45", "b": "60"}
+
+    r = start(client, "compare", generation=1)
+    assert answer(client, r, "a")["points"] == 0
+
+
+def test_evolutions(client, pokedex, pick):
+    pick(index=7)  # Evoli
+    r = start(client, "evolution")
+    assert r["question"]["prompt"] == "En quoi évolue Évoli ?"
+    r = answer(client, r, "Voltali")  # une des evolutions suffit
+    assert r["finished"] and r["points"] == 4
+    assert [p["name"] for p in r["solution"]] == ["Aquali", "Voltali"]
+
+    pick(index=1, roll=0.9)  # Herbizarre : on demande d'ou il vient
+    r = start(client, "evolution")
+    assert r["question"]["prompt"] == "De quel Pokémon évolue Herbizarre ?"
+    assert hint(client, r, "number")["hints"][0]["value"] == 1
+
+
+def test_l_intrus(client, pokedex, pick):
+    r = start(client, "intrus", generation=1)  # 3 Feu + Bulbizarre
+    choices = r["question"]["choices"]
+    assert [c["name"] for c in choices] == ["Salamèche", "Reptincel", "Dracaufeu", "Bulbizarre"]
+    assert all(c["types"] == [] for c in choices)  # les types sont caches
+    r = hint(client, r, "types")
+    assert r["hints"][0]["value"] == "Feu"
+    r = answer(client, r, "1")
+    assert r["finished"] and r["points"] == 1  # 2 - 1 indice
+    assert r["shared"] == "Feu"
+    assert r["question"]["choices"][3]["types"] == ["Plante", "Poison"]
+
+
+def test_erreurs(client, pokedex, pick):
+    assert client.post("/api/pokemon/rounds", json={"person": ME, "mode": "inconnu"}).status_code == 422
+    r = client.post("/api/pokemon/rounds", json={"person": ME, "mode": "qui", "generation": 9})
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Aucun Pokémon importé pour la génération 9."
+    assert client.get("/api/pokemon/rounds/999").status_code == 404
+    r = start(client, "qui")
+    assert client.post(f"/api/pokemon/rounds/{r['id']}/hint", json={"kind": "size"}).status_code == 409
+    # Pas de double type en generation 2.
+    r = client.post("/api/pokemon/rounds", json={"person": ME, "mode": "types", "generation": 2})
+    assert r.status_code == 422
+
+
+def test_pokedex_pas_importe(client):
+    r = client.post("/api/pokemon/rounds", json={"person": ME, "mode": "qui"})
+    assert r.status_code == 422
+    assert "python -m app.pokemon.importer" in r.json()["detail"]
+
+
+# ----- Import PokeAPI -----
+
+
+def species(dex, name, fr, generation, evolves_from=None):
+    return {
+        "name": name,
+        "names": [{"language": {"name": "fr"}, "name": fr}, {"language": {"name": "en"}, "name": name.capitalize()}],
+        "generation": {"name": f"generation-{generation}"},
+        "varieties": [{"is_default": True, "pokemon": {"url": f"{API}/pokemon/{dex}/"}}],
+        "evolves_from_species": {"url": f"{API}/pokemon-species/{evolves_from}/"} if evolves_from else None,
+        "evolution_chain": {"url": f"{API}/evolution-chain/10/"},
+    }
+
+
+def pokemon_data(dex, types):
+    names = ["hp", "attack", "defense", "special-attack", "special-defense", "speed"]
+    return {
+        "types": [{"slot": i + 1, "type": {"name": t}} for i, t in reversed(list(enumerate(types)))],
+        "stats": [{"stat": {"name": n}, "base_stat": 10 * (i + 1)} for i, n in enumerate(names)],
+        "height": 4,
+        "weight": 60,
+        "sprites": {"front_default": "petit.png", "other": {"official-artwork": {"front_default": f"art{dex}.png"}}},
+    }
+
+
+def test_import_pokeapi(session, mock_http):
+    mock_http.get(f"{API}/pokemon-species", params={"limit": "100000"}).respond(
+        json={"results": [{"url": f"{API}/pokemon-species/26/"}, {"url": f"{API}/pokemon-species/25/"}]}
+    )
+    mock_http.get(f"{API}/pokemon-species/25").respond(json=species(25, "pikachu", "Pikachu", "i"))
+    mock_http.get(f"{API}/pokemon-species/26").respond(json=species(26, "raichu", "Raichu", "i", evolves_from=25))
+    mock_http.get(f"{API}/pokemon/25").respond(json=pokemon_data(25, ["electric"]))
+    # Une erreur passagere est retentee.
+    responses = iter([httpx.Response(500), httpx.Response(200, json=pokemon_data(26, ["electric", "fairy"]))])
+    mock_http.get(f"{API}/pokemon/26").mock(side_effect=lambda r: next(responses))
+
+    with httpx.Client() as client:
+        assert importer.import_all(session, client, NOW) == 2
+    raichu = session.get(Pokemon, 26)
+    assert (raichu.name_fr, raichu.name_en, raichu.generation) == ("Raichu", "Raichu", 1)
+    assert (raichu.type1, raichu.type2) == ("electric", "fairy")  # dans l'ordre des slots
+    assert (raichu.hp, raichu.speed, raichu.height, raichu.weight) == (10, 60, 4, 60)
+    assert (raichu.evolves_from, raichu.chain_id, raichu.image_url) == (25, 10, "art26.png")
+    assert session.get(Pokemon, 25).type2 is None
+
+    with httpx.Client() as client:  # relancer met a jour sans doublon, --max limite
+        assert importer.import_all(session, client, NOW, limit=1) == 1
+    assert len(quiz._all(session)) == 2
+
+
+def test_import_ligne_de_commande(settings, monkeypatch, tmp_path, mock_http, capsys):
+    settings.database_url = f"sqlite:///{tmp_path / 'p.db'}"
+    monkeypatch.setattr(importer, "get_settings", lambda: settings)
+    monkeypatch.setattr(importer, "species_ids", lambda client, limit=None: list(range(1, 101)))
+    monkeypatch.setattr(
+        importer,
+        "fetch",
+        lambda client, dex: {
+            "id": dex,
+            "name_fr": f"P{dex}",
+            "name_en": f"P{dex}",
+            "generation": 1,
+            "type1": "normal",
+            "type2": None,
+            "hp": 1,
+            "attack": 1,
+            "defense": 1,
+            "sp_attack": 1,
+            "sp_defense": 1,
+            "speed": 1,
+            "height": 1,
+            "weight": 1,
+            "image_url": None,
+            "evolves_from": None,
+            "chain_id": None,
+        },
+    )
+    importer.main(["--max", "100"])
+    out = capsys.readouterr().out
+    assert "100 / 100" in out
+    assert "100 Pokemon importes." in out

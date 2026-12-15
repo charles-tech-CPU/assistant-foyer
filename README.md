@@ -58,6 +58,32 @@ Dans **Discuter**, une demande de musique (« mets de la musique de Stromae », 
 - **Pas de lecture à distance** ni de contrôle de lecture (compte gratuit : l'API ne le permet pas).
 - « Mets un minuteur », « lance la machine », « trouve-moi une recette » ne sont pas pris pour de la musique.
 
+## Quiz Pokémon
+
+Onglet **Pokémon** : des quiz pour toute la famille, avec un score par personne du foyer (calendrier-foyer) et par mode (points cumulés, parties jouées, record).
+
+- Le Pokédex (numéro, noms français et anglais, génération, types, stats, taille, poids, évolutions, image) est **importé une seule fois** depuis PokeAPI (gratuite, sans clé) dans la base locale ; les quiz ne l'appellent jamais en direct :
+
+```bash
+docker exec assistant-foyer-backend python -m app.pokemon.importer   # ~1025 Pokémon, quelques minutes ; relancer met à jour
+```
+
+- Les parties se jouent côté serveur : la réponse reste cachée jusqu'à la fin. Les noms sont acceptés en français ou en anglais, sans accents ni majuscules, avec une faute de frappe (à partir de 5 lettres).
+- Indices cliquables (image en couleur, silhouette, type(s), numéro, génération, taille et poids selon le mode) : 1 point chacun.
+- Filtre par génération pour tous les modes.
+
+| Mode | Principe | Points |
+|---|---|---|
+| Qui est-ce ? | Silhouette noire à reconnaître, révélée en couleur par indice ou à la fin | 5, −1 par indice ou erreur ; 3 erreurs max |
+| Double type | Tous les Pokémon de type 1 X et type 2 Y d'une génération | 1 par Pokémon trouvé |
+| Toute une génération | Citer tous les Pokémon d'une génération, au fur et à mesure | 1 par Pokémon trouvé |
+| Numéro du Pokédex | Numéro → nom, ou nom → numéro avec « plus grand / plus petit » | 3 ; 3 erreurs (nom) ou 5 essais (numéro) |
+| Cite un type | Un maximum de Pokémon d'un type (choisi ou au hasard) en 90 s, chrono vérifié par le serveur | 1 par Pokémon ; 3 erreurs max |
+| Devine par les stats | Seulement les 6 stats et leur total, sans image | 6, −1 par indice ou erreur |
+| Duel de stats | Deux Pokémon : plus de PV, d'Attaque, plus rapide, plus grand, plus lourd… (jamais d'égalité) | 1 |
+| Évolutions | « En quoi évolue X ? » (toute évolution acceptée) ou « De quel Pokémon évolue X ? » | 4, −1 par indice ou erreur |
+| L'intrus | Quatre Pokémon, trois partagent un type | 2 (−1 si on demande le type commun) |
+
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Lancer en local
@@ -146,4 +172,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.

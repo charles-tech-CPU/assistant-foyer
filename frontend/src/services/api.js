@@ -49,7 +49,18 @@ export default {
   nextDiscover: (person, kind) => client.get('/media/discover/next', { params: { person, kind } }).then(data),
   // later = pas vu, mais garde dans la liste "a voir" / "a jouer"
   answerDiscover: (person, kind, externalId, seen, later = false) =>
-    client.post('/media/discover', { person, kind, externalId, seen, later }).then(data)
+    client.post('/media/discover', { person, kind, externalId, seen, later }).then(data),
+
+  // Quiz Pokemon (Pokedex local, parties cote serveur : la reponse n'arrive qu'en fin de partie)
+  getPokedexStatus: () => client.get('/pokemon/status').then(data),
+  getPokemonModes: () => client.get('/pokemon/modes').then(data),
+  getPokemonScores: person => client.get('/pokemon/scores', { params: { person } }).then(data),
+  startPokemonRound: (person, mode, generation = null, type = null) =>
+    client.post('/pokemon/rounds', { person, mode, generation, type }).then(data),
+  getPokemonRound: id => client.get(`/pokemon/rounds/${id}`).then(data),
+  answerPokemon: (id, answer) => client.post(`/pokemon/rounds/${id}/answer`, { answer }).then(data),
+  pokemonHint: (id, kind) => client.post(`/pokemon/rounds/${id}/hint`, { kind }).then(data),
+  finishPokemonRound: id => client.post(`/pokemon/rounds/${id}/finish`).then(data)
 }
 
 /** Message d'erreur lisible a partir d'une erreur axios. */

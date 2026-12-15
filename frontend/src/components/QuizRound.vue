@@ -1,0 +1,402 @@
+<template>
+  <section class="card round" aria-live="polite">
+    <div class="head">
+      <div>
+        <p class="muted mode">{{ round.label }}</p>
+        <h3>{{ round.question.prompt }}</h3>
+      </div>
+      <div class="actions">
+        <span v-if="remaining !== null && !round.finished" class="timer" :class="{ low: remaining <= 10 }">{{ remaining }} s</span>
+        <button v-if="!round.finished" type="button" class="secondary" :disabled="busy" @click="emit('finish')">
+          {{ round.kind === 'list' ? "J'ai fini" : 'Abandonner' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Ce qu'il faut reconnaitre -->
+    <div v-if="mainImage" class="picture" :class="{ silhouette: isSilhouette }">
+      <img :src="mainImage" :alt="isSilhouette ? 'Silhouette du Pokémon' : 'Pokémon'" />
+    </div>
+    <p v-if="round.question.number" class="dex">N° {{ round.question.number }}</p>
+    <table v-if="round.question.stats" class="stats">
+      <tbody>
+        <tr v-for="s in round.question.stats" :key="s.label">
+          <th scope="row">{{ s.label }}</th>
+          <td class="value">{{ s.value }}</td>
+          <td class="bar-cell"><span class="bar" :style="{ width: `${Math.min(100, s.value / 1.8)}%` }"></span></td>
+        </tr>
+        <tr>
+          <th scope="row">Total</th>
+          <td class="value">{{ round.question.total }}</td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Choix (duel, intrus) -->
+    <div v-if="round.kind === 'choice'" class="choices">
+      <button
+        v-for="c in round.question.choices"
+        :key="c.key"
+        type="button"
+        class="choice"
+        :class="choiceClass(c)"
+        :disabled="busy || round.finished"
+        @click="emit('answer', c.key)"
+      >
+        <img v-if="c.imageUrl" :src="c.imageUrl" :alt="c.name" />
+        <strong>{{ c.name }}</strong>
+        <span v-if="c.types.length" class="muted small">{{ c.types.join(' / ') }}</span>
+        <span v-if="round.values" class="value-tag">{{ round.values[c.key] }}</span>
+      </button>
+    </div>
+
+    <!-- Reponse libre -->
+    <form v-else-if="!round.finished" class="form-row" @submit.prevent="send">
+      <label class="sr-only" for="quiz-answer">Ta réponse</label>
+      <input
+        id="quiz-answer"
+        ref="input"
+        v-model="text"
+        :type="round.kind === 'number' ? 'number' : 'text'"
+        :inputmode="round.kind === 'number' ? 'numeric' : 'text'"
+        :placeholder="round.kind === 'number' ? 'Numéro…' : 'Nom du Pokémon…'"
+        autocomplete="off"
+        maxlength="100"
+      />
+      <button type="submit" :disabled="busy || !text.trim()">Valider</button>
+    </form>
+
+    <p v-if="round.feedback" class="feedback" :class="{ ok: round.feedback.ok, ko: round.feedback.ok === false }">
+      {{ round.feedback.message }}
+    </p>
+    <p v-if="round.maxWrong && !round.finished" class="muted small">
+      Erreurs : {{ round.wrong }} / {{ round.maxWrong }}
+    </p>
+
+    <!-- Indices -->
+    <div v-if="!round.finished && round.availableHints.length" class="hints">
+      <span class="muted small">Indices (−{{ round.hintCost }} pt chacun) :</span>
+      <button
+        v-for="h in round.availableHints"
+        :key="h.kind"
+        type="button"
+        class="secondary hint-btn"
+        :disabled="busy"
+        @click="emit('hint', h.kind)"
+      >
+        {{ h.label }}
+      </button>
+    </div>
+    <ul v-if="round.hints.length" class="taken">
+      <li v-for="(h, i) in round.hints" :key="i">
+        <strong>{{ h.label }} :</strong>
+        <img v-if="isImageHint(h)" :src="h.value" alt="" class="hint-img" :class="{ silhouette: h.kind === 'silhouette' }" />
+        <template v-else> {{ h.kind === 'number' ? `N° ${h.value}` : h.value }}</template>
+      </li>
+    </ul>
+
+    <!-- Liste : trouves -->
+    <div v-if="round.kind === 'list'" class="found">
+      <p class="muted small">
+        Trouvés : {{ round.found.length }} / {{ round.question.count }}
+        <template v-if="round.wrong"> · erreurs : {{ round.wrong }}</template>
+      </p>
+      <ul class="chips">
+        <li v-for="p in round.found" :key="p.id" class="chip">{{ p.name }}</li>
+      </ul>
+    </div>
+
+    <!-- Fin de partie -->
+    <div v-if="round.finished" class="end">
+      <p class="score">
+        {{ round.points }} point{{ round.points > 1 ? 's' : '' }}
+        <span v-if="round.shared" class="muted">· type commun : {{ round.shared }}</span>
+      </p>
+      <template v-if="missed.length">
+        <p class="muted small">{{ round.kind === 'list' ? 'Il manquait :' : 'La réponse :' }}</p>
+        <ul class="solution">
+          <li v-for="p in missed" :key="p.id">
+            <img v-if="p.imageUrl" :src="p.imageUrl" :alt="p.name" />
+            <span>{{ p.name }} <span class="muted">N° {{ p.id }}</span></span>
+          </li>
+        </ul>
+      </template>
+      <div class="end-actions">
+        <button type="button" @click="emit('again')">Rejouer</button>
+        <button type="button" class="secondary" @click="emit('menu')">Changer de mode</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script setup>
+// Une partie de quiz : question, reponse (texte, numero ou choix), indices, chrono et resultat.
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+
+const props = defineProps({
+  round: { type: Object, required: true },
+  busy: { type: Boolean, default: false }
+})
+const emit = defineEmits(['answer', 'hint', 'finish', 'again', 'menu', 'expired'])
+
+const text = ref('')
+const input = ref(null)
+
+const revealed = computed(() => props.round.finished || props.round.hints.some(h => h.kind === 'image'))
+const mainImage = computed(() => props.round.question.imageUrl ?? null)
+const isSilhouette = computed(() => props.round.question.silhouette && !revealed.value)
+
+const isImageHint = h => h.kind === 'image' || h.kind === 'silhouette'
+
+// Reponses attendues pas trouvees (liste) ou la reponse (autres modes)
+const missed = computed(() => {
+  const found = new Set(props.round.found.map(p => p.id))
+  const solution = props.round.solution ?? []
+  return props.round.kind === 'list' ? solution.filter(p => !found.has(p.id)) : solution
+})
+
+function choiceClass(c) {
+  if (!props.round.finished || !props.round.solution) return {}
+  const right = props.round.mode === 'intrus'
+    ? Number(c.key) === props.round.solution[0]?.id
+    : props.round.solution[0]?.id === c.id
+  return { right, wrong: !right }
+}
+
+async function send() {
+  const value = text.value.trim()
+  if (!value) return
+  emit('answer', value)
+  text.value = ''
+  await nextTick()
+  input.value?.focus()
+}
+
+// Chrono ("Cite un type") : decompte local ; a zero, l'ecran redemande la partie (le serveur la termine).
+const remaining = ref(null)
+let timer = null
+function tick() {
+  if (!props.round.deadline || props.round.finished) {
+    remaining.value = null
+    clearInterval(timer)
+    return
+  }
+  const left = Math.ceil((new Date(props.round.deadline) - Date.now()) / 1000)
+  remaining.value = Math.max(0, left)
+  if (left <= 0) {
+    clearInterval(timer)
+    emit('expired')
+  }
+}
+watch(
+  () => [props.round.id, props.round.finished],
+  () => {
+    clearInterval(timer)
+    tick()
+    if (props.round.deadline && !props.round.finished) timer = setInterval(tick, 500)
+    void nextTick(() => input.value?.focus())
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<style scoped>
+.round {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+.head h3 {
+  margin: 0;
+}
+.mode {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.timer {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary);
+  min-width: 56px;
+  text-align: right;
+}
+.timer.low {
+  color: var(--danger);
+}
+.picture {
+  align-self: center;
+  width: min(260px, 70vw);
+  aspect-ratio: 1;
+}
+.picture img,
+.choice img,
+.solution img,
+.hint-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: filter 0.6s ease;
+}
+/* Silhouette : l'image en noir, revelee par l'indice "Image en couleur" ou a la fin */
+.silhouette img,
+img.silhouette {
+  filter: brightness(0);
+}
+.dex {
+  align-self: center;
+  font-size: 40px;
+  font-weight: 800;
+  margin: 0;
+}
+.stats {
+  width: 100%;
+  max-width: 520px;
+  border-collapse: collapse;
+}
+.stats th {
+  text-align: left;
+  font-weight: 600;
+  padding: 4px 10px 4px 0;
+  white-space: nowrap;
+}
+.stats .value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-right: 10px;
+}
+.bar-cell {
+  width: 100%;
+}
+.bar {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  min-height: 0;
+}
+.choice img {
+  width: 120px;
+  height: 120px;
+}
+.choice.right {
+  border-color: var(--success);
+  background: #e3f5ea;
+}
+.choice.wrong {
+  opacity: 0.6;
+}
+.value-tag {
+  font-weight: 700;
+}
+.feedback {
+  margin: 0;
+  font-weight: 600;
+}
+.feedback.ok {
+  color: var(--success);
+}
+.feedback.ko {
+  color: var(--danger);
+}
+.hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.hint-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.taken {
+  margin: 0;
+  padding-left: 18px;
+}
+.taken li {
+  margin: 4px 0;
+}
+.hint-img {
+  width: 90px;
+  height: 90px;
+  vertical-align: middle;
+}
+.chips {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+.score {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0;
+}
+.solution {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.solution li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 14px;
+}
+.solution img {
+  width: 80px;
+  height: 80px;
+}
+.end-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.small {
+  font-size: 14px;
+  margin: 0;
+}
+</style>
