@@ -60,7 +60,15 @@ export default {
   getPokemonRound: id => client.get(`/pokemon/rounds/${id}`).then(data),
   answerPokemon: (id, answer) => client.post(`/pokemon/rounds/${id}/answer`, { answer }).then(data),
   pokemonHint: (id, kind) => client.post(`/pokemon/rounds/${id}/hint`, { kind }).then(data),
-  finishPokemonRound: id => client.post(`/pokemon/rounds/${id}/finish`).then(data)
+  finishPokemonRound: id => client.post(`/pokemon/rounds/${id}/finish`).then(data),
+
+  // Apprentissage (langues, bureautique) : progression par personne, correction cote serveur
+  getLearningSubjects: person => client.get('/learning/subjects', { params: { person } }).then(data),
+  getLearningSubject: (subject, person) => client.get(`/learning/subjects/${subject}`, { params: { person } }).then(data),
+  getLesson: (subject, lesson, person) =>
+    client.get(`/learning/subjects/${subject}/lessons/${lesson}`, { params: { person } }).then(data),
+  answerLesson: (subject, lesson, person, answers) =>
+    client.post(`/learning/subjects/${subject}/lessons/${lesson}/answers`, { person, answers }).then(data)
 }
 
 /** Message d'erreur lisible a partir d'une erreur axios. */

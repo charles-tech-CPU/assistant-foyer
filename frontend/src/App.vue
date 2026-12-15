@@ -7,6 +7,7 @@
       <router-link to="/a-regarder">Films, séries, jeux</router-link>
       <router-link to="/discuter">Discuter</router-link>
       <router-link to="/pokemon">Pokémon</router-link>
+      <router-link to="/apprendre">Apprendre</router-link>
     </nav>
   </header>
   <main>

@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, get_settings
 from app.db import init_engine
-from app.routers import brief, chat, homework, media, pokemon
+from app.routers import brief, chat, homework, learning, media, pokemon
 from app.scheduler import start_scheduler
 
 
@@ -40,6 +40,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     app.include_router(media.router)
     app.include_router(chat.router)
     app.include_router(pokemon.router)
+    app.include_router(learning.router)
 
     @app.get("/api/health")
     def health() -> dict:

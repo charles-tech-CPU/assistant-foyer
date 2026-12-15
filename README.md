@@ -85,6 +85,21 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer   # ~1025 Pok
 | Évolutions | « En quoi évolue X ? » (toute évolution acceptée) ou « De quel Pokémon évolue X ? » | 4, −1 par indice ou erreur |
 | L'intrus | Quatre Pokémon, trois partagent un type | 2 (−1 si on demande le type commun) |
 
+## Apprentissage
+
+Onglet **Apprendre** : des leçons avec exercice corrigé, une progression par niveau et un suivi par personne du foyer (calendrier-foyer).
+
+- Le contenu est **écrit dans le code** (`backend/app/learning/content/`), relu et versionné : rien à importer.
+- Une leçon = un contenu (explication, vocabulaire à écouter avec la voix du navigateur) + un exercice. La correction se fait côté serveur ; les réponses n'arrivent qu'avec la correction. Les réponses écrites sont acceptées sans accents, ponctuation ni majuscules, avec une faute signalée à partir de 6 lettres.
+- Une leçon est réussie à **70 %** ; le niveau suivant s'ouvre quand toutes les leçons du niveau sont réussies. Le meilleur score et le nombre d'essais sont gardés.
+- Moteur générique (`app/learning/engine.py`, `catalog.py`) : une nouvelle matière (par exemple un parcours de lecture) est un fichier de contenu de plus.
+
+| Matière | Niveaux | Exercices |
+|---|---|---|
+| Anglais, Espagnol | Débutant, Intermédiaire, Avancé | traduction à écrire et choix multiples générés à partir du vocabulaire, plus des questions de grammaire |
+| Fon | Débutant (salutations) ; suivants à venir | choix multiples seulement ; contenu issu d'une recherche web, **à vérifier** par une locutrice native |
+| Word, Excel, PowerPoint | Débutant, Intermédiaire, Avancé, Expert | quiz à choix multiples avec explication (version française de Microsoft 365) |
+
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Lancer en local
@@ -174,4 +189,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.

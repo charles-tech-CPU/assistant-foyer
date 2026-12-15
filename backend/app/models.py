@@ -161,3 +161,23 @@ class QuizRound(Base):
     finished: Mapped[bool] = mapped_column(Boolean, default=False)
     started_at: Mapped[datetime] = mapped_column(DateTime)
     finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
+class LearningProgress(Base):
+    """
+    Progression d'une personne du foyer sur une lecon d'apprentissage (app/learning) : meilleur score,
+    dernier score et nombre d'essais. Une lecon est reussie a partir de 70 % (engine.PASS_PERCENT).
+    """
+
+    __tablename__ = "learning_progress"
+    __table_args__ = (UniqueConstraint("person_id", "subject", "lesson"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(Integer, index=True)
+    subject: Mapped[str] = mapped_column(String(30))
+    lesson: Mapped[str] = mapped_column(String(60))
+    best_score: Mapped[int] = mapped_column(Integer, default=0)
+    last_score: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    passed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)

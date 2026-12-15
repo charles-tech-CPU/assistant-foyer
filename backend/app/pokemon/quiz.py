@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Pokemon, QuizRound
+from app.textmatch import distance
 
 rng = random.Random()
 
@@ -161,19 +162,8 @@ def plain(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text)
 
 
-def _distance(a: str, b: str) -> int:
-    """Distance de Levenshtein (petits mots : pas besoin de plus rapide)."""
-    previous = list(range(len(b) + 1))
-    for i, ca in enumerate(a, start=1):
-        current = [i]
-        for j, cb in enumerate(b, start=1):
-            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
-        previous = current
-    return previous[-1]
-
-
 def _close(text: str, name: str) -> bool:
-    return len(name) > MAX_TYPO_FREE_LENGTH and _distance(text, name) <= 1
+    return len(name) > MAX_TYPO_FREE_LENGTH and distance(text, name) <= 1
 
 
 def recognize(answer: str, pokemons: list[Pokemon], candidates: set[int] | None = None) -> list[int]:
