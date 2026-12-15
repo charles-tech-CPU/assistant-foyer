@@ -16,3 +16,38 @@ export function speak(text, lang) {
   if (voice) utterance.voice = voice
   window.speechSynthesis.speak(utterance)
 }
+
+// ----- Reconnaissance vocale (Web Speech API du navigateur, gratuite, sans service externe a payer) -----
+
+const Recognition = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
+
+export function canListen() {
+  return Boolean(Recognition)
+}
+
+/**
+ * Ecoute une phrase : onInterim(texte provisoire) pendant qu'on parle, onFinal(texte) a la fin,
+ * onEnd() quand l'ecoute s'arrete, onError(code) en cas de souci (micro refuse, rien entendu...).
+ * Renvoie une fonction pour arreter l'ecoute.
+ */
+export function listen({ lang = 'fr-FR', onInterim, onFinal, onEnd, onError }) {
+  const recognition = new Recognition()
+  recognition.lang = lang
+  recognition.interimResults = true
+  recognition.continuous = false
+  recognition.maxAlternatives = 1
+  recognition.onresult = event => {
+    let text = ''
+    let final = false
+    for (const result of event.results) {
+      text += result[0].transcript
+      final = final || result.isFinal
+    }
+    if (final) onFinal?.(text.trim())
+    else onInterim?.(text)
+  }
+  recognition.onerror = event => onError?.(event.error)
+  recognition.onend = () => onEnd?.()
+  recognition.start()
+  return () => recognition.stop()
+}

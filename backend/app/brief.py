@@ -104,6 +104,17 @@ def generate(session: Session, client: httpx.Client, settings: Settings, now: da
     return brief
 
 
+def refresh_agenda(session: Session, client: httpx.Client, settings: Settings, now: datetime) -> None:
+    """Refait seulement l'agenda du brief du jour deja prepare (apres un rendez-vous ajoute)."""
+    brief = session.get(Brief, now.date())
+    if brief is None:
+        return  # le brief sera prepare avec le rendez-vous a sa premiere ouverture
+    fresh = safe("agenda", "Agenda du jour", "📅", lambda: agenda_section(client, settings.calendar_url, now))
+    sections = [fresh.to_dict() if s["key"] == "agenda" else s for s in json.loads(brief.content)]
+    brief.content = json.dumps(sections, ensure_ascii=False)
+    session.commit()
+
+
 def add_intro(session: Session, client: httpx.Client, settings: Settings, brief: Brief) -> Brief:
     """Fait rediger l'intro par le modele local ; sans reponse, le brief reste tel quel (intro vide)."""
     brief.intro = llm.write_intro(client, settings, as_text(brief))

@@ -22,6 +22,8 @@
     </p>
   </section>
 
+  <VoiceEventCard @added="reload" />
+
   <div v-if="brief" class="sections">
     <section v-for="s in brief.sections" :key="s.key" class="card" :class="{ wide: WIDE.has(s.key) }">
       <h3><span aria-hidden="true" class="icon">{{ s.icon }}</span> {{ s.title }}</h3>
@@ -40,6 +42,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import SurpriseCard from '../components/SurpriseCard.vue'
+import VoiceEventCard from '../components/VoiceEventCard.vue'
 import api, { errorMessage } from '../services/api'
 
 // Sections au contenu plus long, affichees sur toute la largeur.
@@ -94,6 +97,8 @@ async function writeIntro() {
 }
 
 const regenerate = () => run(api.regenerateBrief)
+// Apres un rendez-vous ajoute : le serveur a deja remis l'agenda a jour, on relit le brief.
+const reload = () => run(api.getBrief)
 
 onMounted(() => run(api.getBrief))
 </script>

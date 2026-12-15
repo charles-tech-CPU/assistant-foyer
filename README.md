@@ -17,6 +17,21 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 
 Chaque section est construite indépendamment : si une appli ne répond pas, sa section l'indique et le reste du brief est quand même préparé. Le brief est préparé chaque matin à `BRIEF_TIME` (05:45 par défaut) ; le bouton **Actualiser** en refait un avec les données du moment.
 
+## Saisie vocale
+
+Reconnaissance vocale **du navigateur** (Web Speech API : gratuite, rien à configurer ; Chrome, Edge et Safari,
+pas Firefox ; le micro doit être autorisé, et la page servie en HTTPS, ce qui est le cas via Tailscale). Un seul
+composant (`VoiceInput.vue`, bouton 🎙️) sert à deux endroits :
+
+- **Ajouter un rendez-vous** (carte de la page du brief) : dicter (ou taper) « Rendez-vous dentiste mardi 14h »,
+  « dîner chez Paul demain à 20h30 », « réunion le 12 mars de 9h à 10h30 pour Caitlyn ». Le serveur lit la phrase
+  par des règles (`app/dictation.py`, sans le modèle) : date (aujourd'hui, demain, après-demain, jour de la semaine,
+  « mardi prochain », « le 12 mars », « le 12 », 12/03, « dans 3 jours »), heure ou plage horaire (14h, 14h30,
+  « quatorze heures trente », midi, « de l'après-midi »), personnes du foyer citées ; le reste devient le titre.
+  Sans heure : toute la journée ; sans fin : une heure. On vérifie (champs modifiables), puis le rendez-vous part
+  dans calendrier-foyer (`POST /api/events`) et l'agenda du brief du jour est mis à jour tout de suite.
+- **Discuter** : la question dictée est envoyée dès qu'elle est reconnue.
+
 ## Films, séries, jeux
 
 Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-foyer) a son propre statut par titre (à voir / en cours / vu, plus archivé), indépendamment des autres.

@@ -82,6 +82,10 @@ export default {
   editBook: (id, book) => client.patch(`/books/${id}`, book).then(data),
   removeBook: (id, person) => client.delete(`/books/${id}`, { params: { person } }),
 
+  // Rendez-vous dicte : ce qui a ete compris de la phrase, puis ajout dans calendrier-foyer
+  parseEvent: text => client.post('/calendar/parse', { text }).then(data),
+  addEvent: event => client.post('/calendar/events', event).then(data),
+
   getSurprise: exclude => client.get('/surprise', { params: { exclude } }).then(data),
   pickSurprise: (key, label) => client.post('/surprise/picks', { key, label }),
 

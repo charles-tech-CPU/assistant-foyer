@@ -50,12 +50,14 @@
       :disabled="!!pending"
       @keydown.enter.exact.prevent="send"
     ></textarea>
+    <VoiceInput label="Poser la question à l’oral" :disabled="!!pending" @interim="draft = $event" @final="onSpoken" />
     <button type="submit" :disabled="!!pending || !draft.trim()">Envoyer</button>
   </form>
 </template>
 
 <script setup>
 import { nextTick, onMounted, ref } from 'vue'
+import VoiceInput from '../components/VoiceInput.vue'
 import api, { errorMessage } from '../services/api'
 
 const messages = ref([])
@@ -73,6 +75,12 @@ function time(isoDateTime) {
 async function scrollDown() {
   await nextTick()
   thread.value?.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+}
+
+// Question dictee : envoyee des qu'elle est reconnue, comme une question tapee puis "Entree".
+function onSpoken(text) {
+  draft.value = text
+  void send()
 }
 
 async function send() {
