@@ -1,8 +1,9 @@
 """
 "Decouvrir" (films, series, jeux video) : un titre a la fois, "vu" / "pas vu" ("joue" / "pas joue" pour les
-jeux), a la demande. Apres un "vu", le titre suivant est un titre proche, qu'on a de bonnes chances d'avoir vu
-aussi : meme saga (films TMDB) ou meme licence (jeux IGDB), puis recommandations du titre ; sinon on reprend
-les titres les plus connus. Un titre deja repondu ou deja dans la liste de la personne n'est plus propose.
+jeux, plus "a jouer plus tard" qui le met dans la liste d'envie), a la demande. Apres un "vu", le titre suivant
+est un titre proche, qu'on a de bonnes chances d'avoir vu aussi : meme saga (films TMDB) ou meme licence (jeux
+IGDB), puis recommandations du titre ; sinon on reprend les titres les plus connus. Un titre deja repondu ou
+deja dans la liste de la personne n'est plus propose.
 """
 
 import json
@@ -96,10 +97,12 @@ def answer(
     external_id: str,
     seen: bool,
     now: datetime,
+    later: bool = False,
 ) -> None:
     """
     Enregistre la reponse ; un titre vu entre dans la liste de la personne (un jeu joue en "en cours" : on le
-    termine rarement aussi vite qu'un film) et ses titres proches sont notes.
+    termine rarement aussi vite qu'un film) et ses titres proches sont notes. "Plus tard" (pas vu, mais envie)
+    le met dans la liste "a voir" / "a jouer", sans explorer ses titres proches ; "pas vu" ne garde rien.
     """
     _require(settings, kind)
     row = session.scalars(
@@ -115,6 +118,9 @@ def answer(
         title = library.ensure_title(session, client, settings, kind, source_of(kind), external_id, now)
         row.related = json.dumps(_related(client, settings, title), ensure_ascii=False)
         library.set_status(session, person, title, SEEN_STATUS.get(kind, "VU"), now)
+    elif later:
+        title = library.ensure_title(session, client, settings, kind, source_of(kind), external_id, now)
+        library.set_status(session, person, title, "A_VOIR", now)
     session.commit()
 
 

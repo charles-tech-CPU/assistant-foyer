@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -67,6 +67,13 @@ class DiscoverIn(BaseModel):
     kind: Kind
     externalId: str = Field(min_length=1, max_length=20)
     seen: bool  # vu / joue
+    later: bool = False  # pas vu, mais a garder dans la liste "a voir" / "a jouer"
+
+    @model_validator(mode="after")
+    def _later_not_seen(self):
+        if self.seen and self.later:
+            raise ValueError("Un titre vu ne peut pas être aussi « à voir plus tard ».")
+        return self
 
 
 def _source_call(call):
@@ -268,8 +275,10 @@ def discover_next(
 def discover_answer(
     body: DiscoverIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
 ) -> dict:
-    """Vu / pas vu (joue / pas joue), puis le titre suivant."""
+    """Vu / pas vu (joue / pas joue / a jouer plus tard), puis le titre suivant."""
     _source_call(
-        lambda: discover.answer(session, client, settings, body.person, body.kind, body.externalId, body.seen, now)
+        lambda: discover.answer(
+            session, client, settings, body.person, body.kind, body.externalId, body.seen, now, body.later
+        )
     )
     return discover_next(session, client, settings, now, body.person, body.kind)

@@ -296,8 +296,8 @@ def discover_next(client, kind, person=ME):
     return r.json()
 
 
-def discover_answer(client, kind, external_id, seen, person=ME):
-    body = {"person": person, "kind": kind, "externalId": external_id, "seen": seen}
+def discover_answer(client, kind, external_id, seen, person=ME, later=False):
+    body = {"person": person, "kind": kind, "externalId": external_id, "seen": seen, "later": later}
     r = client.post("/api/media/discover", json=body)
     assert r.status_code == 200, r.text
     return r.json()
@@ -487,6 +487,23 @@ def test_decouvrir_des_jeux(client, igdb_on):
     step = discover_answer(client, "JEU", "30", False)
     assert step["item"] == {**igdb.summary(TOP_GAMES[2]), "reason": None}  # sans jaquette ni date
     assert discover_answer(client, "JEU", "40", False)["item"] is None
+
+
+def test_jeu_a_jouer_plus_tard(client, igdb_on):
+    """A jouer plus tard : dans la liste d'envie ("a jouer"), sans enchainer sur sa licence ; pas joue : rien."""
+    step = discover_answer(client, "JEU", "5", False, later=True)
+    assert step["item"]["externalId"] == "30"  # popularite : pas de licence explorée
+    assert step["item"]["reason"] is None
+    assert (step["answered"], step["seen"]) == (1, 0)
+    assert [t["name"] for t in listing(client, "JEU", "A_VOIR")] == ["Assassin's Creed II"]
+    assert listing(client, "JEU", "EN_COURS") == []
+
+    discover_answer(client, "JEU", "30", False)
+    assert [t["name"] for t in listing(client, "JEU", "A_VOIR")] == ["Assassin's Creed II"]  # Minecraft pas garde
+    assert discover_answer(client, "JEU", "40", False)["item"] is None  # AC II deja dans la liste : pas repropose
+
+    body = {"person": ME, "kind": "JEU", "externalId": "40", "seen": True, "later": True}
+    assert client.post("/api/media/discover", json=body).status_code == 422
 
 
 def test_jeton_igdb_expire(client, igdb_on):

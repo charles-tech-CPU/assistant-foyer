@@ -21,6 +21,9 @@
         <p v-if="item.reason" class="reason">{{ item.reason }}</p>
         <div class="actions">
           <button type="button" :disabled="loading" @click="answer(true)">{{ text.yes }}</button>
+          <button v-if="text.later" type="button" class="secondary" :disabled="loading" @click="answer(false, true)">
+            {{ text.later }}
+          </button>
           <button type="button" class="secondary" :disabled="loading" @click="answer(false)">{{ text.no }}</button>
         </div>
         <p class="muted small">{{ answered }} {{ plural(text.item, answered) }} {{ plural(text.reviewed, answered) }} en revue, {{ seen }} {{ plural(text.done, seen) }}.</p>
@@ -67,10 +70,11 @@ async function run(call) {
   }
 }
 
-async function answer(isSeen) {
+// later : pas vu, mais a garder dans la liste d'envie (jeux : "a jouer plus tard")
+async function answer(isSeen, later = false) {
   if (!item.value || loading.value) return
-  await run(() => api.answerDiscover(props.person, props.kind, item.value.externalId, isSeen))
-  if (isSeen) emit('changed')
+  await run(() => api.answerDiscover(props.person, props.kind, item.value.externalId, isSeen, later))
+  if (isSeen || later) emit('changed')
 }
 
 const start = () => run(() => api.nextDiscover(props.person, props.kind))
@@ -135,6 +139,7 @@ h3 {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .actions button {

@@ -47,8 +47,9 @@ export default {
     client.put(`/media/titles/${id}/episodes`, { person, season, episode, seen }).then(data),
   // Decouvrir (un titre a la fois, vu / pas vu) : { item, answered, seen }
   nextDiscover: (person, kind) => client.get('/media/discover/next', { params: { person, kind } }).then(data),
-  answerDiscover: (person, kind, externalId, seen) =>
-    client.post('/media/discover', { person, kind, externalId, seen }).then(data)
+  // later = pas vu, mais garde dans la liste "a voir" / "a jouer"
+  answerDiscover: (person, kind, externalId, seen, later = false) =>
+    client.post('/media/discover', { person, kind, externalId, seen, later }).then(data)
 }
 
 /** Message d'erreur lisible a partir d'une erreur axios. */

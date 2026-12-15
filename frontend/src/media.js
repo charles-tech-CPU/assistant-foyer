@@ -73,7 +73,7 @@ export const DISCOVER_TEXT = {
   },
   JEU: {
     question: 'À quels jeux as-tu déjà joué ?',
-    yes: 'Joué', no: 'Pas joué',
+    yes: 'Joué', no: 'Pas joué', later: 'À jouer plus tard',
     item: ['jeu', 'jeux'], reviewed: ['passé', 'passés'], done: ['joué', 'joués'],
     empty: 'Plus de jeu à proposer pour l’instant. Bravo !',
     loading: 'Recherche d’un jeu…',
