@@ -73,7 +73,7 @@ async function run(call) {
 // later : pas vu, mais a garder dans la liste d'envie (jeux : "a jouer plus tard")
 async function answer(isSeen, later = false) {
   if (!item.value || loading.value) return
-  await run(() => api.answerDiscover(props.person, props.kind, item.value.externalId, isSeen, later))
+  await run(() => api.answerDiscover(props.person, props.kind, item.value.externalId, isSeen, later, item.value.name))
   if (isSeen || later) emit('changed')
 }
 

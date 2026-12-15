@@ -42,6 +42,9 @@ def _add_missing_columns(engine: Engine) -> None:
     if "data" not in {c["name"] for c in inspect(engine).get_columns("chat_message")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE chat_message ADD COLUMN data TEXT"))
+    if "family" not in {c["name"] for c in inspect(engine).get_columns("discover_swipe")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE discover_swipe ADD COLUMN family VARCHAR(100)"))
     # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.
     if inspect(engine).has_table("film_swipe"):
         with engine.begin() as conn:

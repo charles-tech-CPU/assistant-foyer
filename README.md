@@ -28,7 +28,7 @@ Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-f
 - Recherche dans TMDB (films, séries) ou IGDB (jeux) pour ajouter un titre.
 - Fiche : type (spin-off si TMDB le signale par mot-clé), années, saisons et épisodes, genres, thèmes (mots-clés TMDB), acteurs principaux avec les autres titres déjà vus par la personne où ils jouent, plateformes en France (abonnement ou gratuit, d'après TMDB/JustWatch ; sinon « non disponible »), prochain épisode, bande-annonce, recommandations TMDB (pour un jeu : date de sortie, plateformes, studio, autres jeux de la licence puis jeux similaires IGDB), note sur 10 et commentaire.
 - Cases par épisode (ou toute une saison) : le statut suit les cases ; une série entièrement vue et finie passe dans « Terminées ».
-- **Découvrir** (bouton sur chaque onglet, à volonté ; s'ouvre aussi seul au premier passage sur l'onglet Films) : un titre à la fois, « vu » / « pas vu » (« joué » / « pas joué » pour les jeux), jusqu'au bouton **Arrêter**. Un « vu » ajoute le titre à la liste « vu » ; un jeu « joué » va dans « en cours ». Pour les jeux, un 3e choix **À jouer plus tard** le met dans la liste « à jouer » (« pas joué » ne garde rien). Après un « vu », le suivant est de la même saga (films TMDB) ou licence (jeux IGDB), puis une recommandation de ce titre (TMDB, ou jeux similaires IGDB) ; sinon les plus populaires (TMDB) ou les plus notés (IGDB). Un titre déjà répondu ou déjà dans la liste n'est jamais reproposé.
+- **Découvrir** (bouton sur chaque onglet, à volonté ; s'ouvre aussi seul au premier passage sur l'onglet Films) : un titre à la fois, « vu » / « pas vu » (« joué » / « pas joué » pour les jeux), jusqu'au bouton **Arrêter**. Un « vu » ajoute le titre à la liste « vu » ; un jeu « joué » va dans « en cours ». Pour les jeux, un 3e choix **À jouer plus tard** le met dans la liste « à jouer » (« pas joué » ne garde rien). Après un « vu », le suivant est de la même saga (films TMDB) ou licence (jeux IGDB), puis une recommandation de ce titre (TMDB, ou jeux similaires IGDB) ; sinon les plus populaires (TMDB) ou les plus notés (IGDB). Un titre déjà répondu ou déjà dans la liste n'est jamais reproposé. Pour varier, saga et recommandations sont proposées en alternance, et jamais plus de 2 titres d'une même saga / licence à la suite (licence IGDB, saga TMDB, sinon début du nom : « Grand Theft Auto V » et « Grand Theft Auto: Vice City » sont de la même).
 - Les fiches sont gardées en base et relues chez TMDB/IGDB : **automatiquement chaque matin à `MEDIA_REFRESH_TIME` (05:00)** pour toutes les séries suivies (films et jeux quand leur fiche a plus de `MEDIA_REFRESH_DAYS` jours), et à l'ouverture d'une fiche ancienne. Bouton **↻ Rafraîchir** sur la page (tout l'onglet) et sur chaque fiche pour le faire tout de suite. Si la source ne répond pas, l'ancienne fiche reste.
 
 ### Import initial des séries
@@ -109,6 +109,12 @@ Onglet **Livres** : liste de lecture par personne (à lire / en cours / lu, note
 simplifiée. La recherche passe par [Open Library](https://openlibrary.org/developers/api) (gratuite, sans clé) ;
 un livre ajouté à la main (titre, auteur) reçoit la couverture du premier résultat Open Library qui en a une,
 sinon on peut donner l'adresse d'une image ou s'en passer. Un livre est partagé : chacun a son statut et sa note.
+
+Onglet **✨ Idées pour toi** : des livres à découvrir pour la personne choisie, d'après **ses** livres (chacun ses
+goûts) : les sujets Open Library et les auteurs des livres qu'elle a aimés (note ≥ 7, ou lu / en cours sans note)
+donnent des pistes, les sujets des livres qu'elle n'a pas aimés (note ≤ 4) les écartent. Ni ses livres, ni plus de
+deux livres d'un même auteur ; chaque idée dit pourquoi (« Du même auteur que… », « Parce que tu as aimé… »).
+Calculées une fois par jour et par liste de lecture.
 
 ## Surprise-moi
 

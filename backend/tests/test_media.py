@@ -316,15 +316,16 @@ def test_decouvrir_des_films(client, tmdb_on):
     assert start["item"]["externalId"] == "603"  # le plus populaire
     assert start["item"]["reason"] is None
 
-    # Vu -> on enchaine sur la saga, dans l'ordre de sortie, puis les recommandations TMDB.
+    # Vu -> on enchaine sur la saga (dans l'ordre de sortie) et les recommandations TMDB, en alternance,
+    # et jamais plus de 2 titres de la meme saga a la suite.
     step = answer("603", True)
     assert step["item"]["externalId"] == "604"
     assert step["item"]["reason"] == "Même saga que « Matrix »"
-    assert answer("604", False)["item"]["externalId"] == "605"
-    step = answer("605", False)
-    assert step["item"]["externalId"] == "550"
+    step = answer("604", False)
+    assert step["item"]["externalId"] == "550"  # deux Matrix a la suite : autre chose
     assert step["item"]["reason"] == "Proche de « Matrix »"
-    step = answer("550", False)
+    assert answer("550", False)["item"]["externalId"] == "605"
+    step = answer("605", False)
     assert step["item"]["externalId"] == "27205"  # retour a la popularite, Matrix deja repondu
     assert step["item"]["reason"] is None
     assert step["answered"] == 4
@@ -477,11 +478,12 @@ def test_decouvrir_des_jeux(client, igdb_on):
     step = discover_answer(client, "JEU", "5", True)
     assert step["item"]["externalId"] == "3"
     assert step["item"]["reason"] == "Même licence que « Assassin's Creed II »"
-    assert discover_answer(client, "JEU", "3", False)["item"]["externalId"] == "9"
-    step = discover_answer(client, "JEU", "9", False)
+    # Deux Assassin's Creed a la suite : un jeu d'une autre licence avant le suivant.
+    step = discover_answer(client, "JEU", "3", False)
     assert step["item"]["externalId"] == "20"
     assert step["item"]["reason"] == "Proche de « Assassin's Creed II »"
-    step = discover_answer(client, "JEU", "20", False)
+    assert discover_answer(client, "JEU", "20", False)["item"]["externalId"] == "9"
+    step = discover_answer(client, "JEU", "9", False)
     assert step["item"]["externalId"] == "30"
     assert step["item"]["reason"] is None
     assert (step["answered"], step["seen"]) == (4, 1)
@@ -887,3 +889,22 @@ def test_tache_du_matin(client, settings, monkeypatch, tmdb_on):
         assert {j.id for j in job.get_jobs()} == {"media", "brief"}
     finally:
         job.shutdown(wait=False)
+
+
+def test_famille_d_un_titre():
+    assert discover.family_of({"name": "Grand Theft Auto: Vice City"}) == "grand theft auto"
+    assert discover.family_of({"name": "Grand Theft Auto V"}) == "grand theft auto"
+    assert discover.family_of({"name": "Grand Theft Auto IV - The Lost and Damned"}) == "grand theft auto"
+    assert discover.family_of({"name": "The Witcher 3: Wild Hunt"}) == "the witcher"
+    assert discover.family_of({"name": "Tetris"}) == "tetris"
+    assert discover.same_family("assassins creed", "assassins creed odyssey")
+    assert not discover.same_family("halo", "halloween")
+    assert discover.family_of({"name": "Zelda", "family": "The Legend of Zelda"}) == "the legend of zelda"
+
+
+def test_pas_trois_gta_a_la_suite(client, igdb_on):
+    """Le nom envoye par l'ecran suffit a reconnaitre la licence, meme pour un jeu populaire."""
+    discover_answer(client, "JEU", "5", True)  # Assassin's Creed II : 3, 20, 9 a suivre
+    body = {"person": ME, "kind": "JEU", "externalId": "100", "seen": False, "name": "Assassin's Creed Odyssey"}
+    step = client.post("/api/media/discover", json=body).json()
+    assert step["item"]["externalId"] == "20"  # AC II puis AC Odyssey : pas un 3e Assassin's Creed

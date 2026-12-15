@@ -107,6 +107,27 @@ def search_books(
         raise HTTPException(status_code=502, detail="Open Library ne répond pas, ajoute le livre à la main.") from e
 
 
+@router.get("/recommendations", responses={502: {"description": "Open Library ne repond pas"}})
+def recommendations(
+    session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep, person: PersonQuery
+) -> dict:
+    """
+    Livres a decouvrir pour cette personne, d'apres ses livres lus / en cours et ses notes (sujets et
+    auteurs aimes sur Open Library). Les gouts de chacun restent separes.
+    """
+    rows = session.execute(
+        select(Book, PersonBook).join(PersonBook, PersonBook.book_id == Book.id).where(PersonBook.person_id == person)
+    ).all()
+    read = [
+        {"title": b.title, "author": b.author, "rating": pb.rating, "status": pb.status, "olKey": b.ol_key}
+        for b, pb in rows
+    ]
+    try:
+        return books.recommend(client, settings.openlibrary_url, person, read, now.date())
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(status_code=502, detail="Open Library ne répond pas, réessaie plus tard.") from e
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 def add_book(body: AddIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
     """

@@ -68,6 +68,7 @@ class DiscoverIn(BaseModel):
     externalId: str = Field(min_length=1, max_length=20)
     seen: bool  # vu / joue
     later: bool = False  # pas vu, mais a garder dans la liste "a voir" / "a jouer"
+    name: str | None = Field(default=None, max_length=200)  # nom affiche : sert a varier les sagas proposees
 
     @model_validator(mode="after")
     def _later_not_seen(self):
@@ -310,7 +311,7 @@ def discover_answer(
     """Vu / pas vu (joue / pas joue / a jouer plus tard), puis le titre suivant."""
     _source_call(
         lambda: discover.answer(
-            session, client, settings, body.person, body.kind, body.externalId, body.seen, now, body.later
+            session, client, settings, body.person, body.kind, body.externalId, body.seen, now, body.later, body.name
         )
     )
     return discover_next(session, client, settings, now, body.person, body.kind)

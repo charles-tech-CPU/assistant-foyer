@@ -50,9 +50,9 @@ export default {
     client.put(`/media/titles/${id}/episodes`, { person, season, episode, seen }).then(data),
   // Decouvrir (un titre a la fois, vu / pas vu) : { item, answered, seen }
   nextDiscover: (person, kind) => client.get('/media/discover/next', { params: { person, kind } }).then(data),
-  // later = pas vu, mais garde dans la liste "a voir" / "a jouer"
-  answerDiscover: (person, kind, externalId, seen, later = false) =>
-    client.post('/media/discover', { person, kind, externalId, seen, later }).then(data),
+  // later = pas vu, mais garde dans la liste "a voir" / "a jouer" ; name : pour varier les sagas proposees
+  answerDiscover: (person, kind, externalId, seen, later = false, name = null) =>
+    client.post('/media/discover', { person, kind, externalId, seen, later, name }).then(data),
 
   // Quiz Pokemon (Pokedex local, parties cote serveur : la reponse n'arrive qu'en fin de partie)
   getPokedexStatus: () => client.get('/pokemon/status').then(data),
@@ -75,6 +75,8 @@ export default {
 
   getBooks: (person, status) => client.get('/books', { params: { person, status } }).then(data),
   searchBooks: q => client.get('/books/search', { params: { q } }).then(data),
+  // Idees de lecture pour une personne, d'apres ses propres livres lus et notes
+  getBookRecommendations: person => client.get('/books/recommendations', { params: { person } }).then(data),
   addBook: book => client.post('/books', book).then(data),
   setBookStatus: (id, person, status, rating) => client.put(`/books/${id}/status`, { person, status, rating }).then(data),
   editBook: (id, book) => client.patch(`/books/${id}`, book).then(data),

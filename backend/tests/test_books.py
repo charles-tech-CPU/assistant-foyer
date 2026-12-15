@@ -143,3 +143,74 @@ def test_statut_note_correction_et_suppression(client, mock_http, settings, cloc
     assert client.delete(f"/api/books/{book['id']}", params={"person": WIFE}).status_code == 204
     assert client.delete(f"/api/books/{book['id']}", params={"person": WIFE}).status_code == 404
     assert NOW  # horloge figee des tests
+
+
+def _ol(request: httpx.Request) -> httpx.Response:
+    """Faux Open Library : livres de reference (title=...), puis candidats par sujet ou par auteur."""
+    p = request.url.params
+    seeds = {
+        "Dune": {"key": "/works/D", "title": "Dune", "subject": ["Science fiction", "Fiction", "Deserts", "Ecology"]},
+        "Twilight": {"key": "/works/T", "title": "Twilight", "subject": ["Vampires", "Romance"]},
+        "Le petit prince": {"key": "/works/P", "title": "Le petit prince", "subject": ["Fables", "Romance"]},
+    }
+    if "title" in p:
+        return httpx.Response(200, json={"docs": [seeds[p["title"]]] if p["title"] in seeds else []})
+    assert p["sort"] == "rating"
+    if p.get("subject") == "science fiction":
+        return httpx.Response(
+            200,
+            json={
+                "docs": [
+                    {"key": "/works/D", "title": "Dune", "subject": ["Science fiction"]},  # deja lu
+                    {"key": "/works/F", "title": "Fondation", "author_name": ["Isaac Asimov"],
+                     "subject": ["Science fiction", "Space"]},
+                    {"key": "/works/V", "title": "Vampire Space", "subject": ["Science fiction", "Vampires"]},
+                ]
+            },
+        )  # fmt: skip
+    if p.get("author") == "Frank Herbert":
+        return httpx.Response(
+            200,
+            json={"docs": [{"key": "/works/M", "title": "Le Messie de Dune", "author_name": ["Frank Herbert"],
+                            "subject": ["Science fiction", "Deserts"], "cover_i": 7}]},
+        )  # fmt: skip
+    return httpx.Response(200, json={"docs": []})
+
+
+def test_recommandations_par_personne(client, mock_http, settings):
+    settings.openlibrary_url = OL
+    mock_http.get(f"{OL}/search.json").mock(side_effect=_ol)
+
+    empty = client.get("/api/books/recommendations", params={"person": ME}).json()
+    assert empty == {"basedOn": [], "items": []}  # rien de lu : rien a recommander
+
+    def add(title, author, status, rating, person=ME):
+        body = {"person": person, "title": title, "author": author, "status": status, "rating": rating,
+                "coverUrl": "http://x/c.jpg"}  # fmt: skip
+        assert client.post("/api/books", json=body).status_code == 201
+
+    add("Dune", "Frank Herbert", "LU", 9)
+    add("Twilight", None, "LU", 2)  # pas aime : les vampires font baisser le score
+    add("Le petit prince", None, "LU", 8, person=WIFE)  # gouts de ma femme : pas melanges aux miens
+
+    reco = client.get("/api/books/recommendations", params={"person": ME}).json()
+    assert reco["basedOn"] == ["Dune"]
+    titles = [r["title"] for r in reco["items"]]
+    assert titles[0] == "Le Messie de Dune"  # meme auteur et memes sujets
+    assert titles[1] == "Fondation"
+    assert "Dune" not in titles  # deja lu
+    assert "Vampire Space" not in titles  # sujet aime, mais aussi un sujet pas aime
+    assert reco["items"][0]["reason"] == "Du même auteur que « Dune »"
+    assert reco["items"][1]["reason"] == "Parce que tu as aimé « Dune » (science fiction)"
+    assert reco["items"][0]["coverUrl"].endswith("/7-M.jpg")
+
+    calls = mock_http.calls.call_count
+    assert client.get("/api/books/recommendations", params={"person": ME}).json() == reco  # garde en memoire
+    assert mock_http.calls.call_count == calls
+
+    wife = client.get("/api/books/recommendations", params={"person": WIFE}).json()
+    assert wife["basedOn"] == ["Le petit prince"]
+
+    mock_http.get(f"{OL}/search.json").mock(side_effect=httpx.ConnectError("refus"))
+    add("Autre", None, "EN_COURS", None)
+    assert client.get("/api/books/recommendations", params={"person": ME}).status_code == 502

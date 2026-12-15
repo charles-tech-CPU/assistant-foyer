@@ -65,11 +65,35 @@
       >
         {{ s.label }}
       </button>
+      <button type="button" class="ideas" :class="{ active: status === IDEAS }" :aria-pressed="status === IDEAS" @click="status = IDEAS">
+        ✨ Idées pour toi
+      </button>
     </nav>
     <p v-if="error" class="error">{{ error }}</p>
+
+    <section v-if="status === IDEAS" aria-label="Idées de lecture">
+      <p v-if="loadingIdeas" class="muted"><span class="spinner" aria-hidden="true"></span> Recherche d'idées d'après tes lectures…</p>
+      <template v-else-if="ideas">
+        <p v-if="!ideas.basedOn.length" class="muted">
+          Note les livres que tu as lus (ou mets-en un « en cours ») : les idées viendront de tes propres goûts.
+        </p>
+        <template v-else>
+          <p class="muted">D'après {{ ideas.basedOn.join(', ') }}.</p>
+          <p v-if="!ideas.items.length" class="muted">Pas d'idée trouvée pour l'instant.</p>
+          <div class="grid">
+            <PosterCard v-for="r in ideas.items" :key="r.olKey" kind="LIVRE" :name="r.title" :poster-url="r.coverUrl" :type-label="r.author" :year="r.year">
+              <span class="reason">{{ r.reason }}</span>
+              <span v-if="r.added" class="badge">{{ statusLabel(r.added) }}</span>
+              <button v-else type="button" class="small-btn" :disabled="adding" @click="addResult(r, 'A_LIRE')">À lire</button>
+            </PosterCard>
+          </div>
+        </template>
+      </template>
+    </section>
+
     <p v-else-if="loaded && !books.length" class="muted">Rien ici pour l'instant : cherche un livre pour l'ajouter.</p>
 
-    <div class="grid">
+    <div v-if="status !== IDEAS" class="grid">
       <PosterCard v-for="b in books" :key="b.id" kind="LIVRE" :name="b.title" :poster-url="b.coverUrl" :type-label="b.author">
         <label class="sr-only" :for="`status-${b.id}`">Statut de {{ b.title }}</label>
         <select :id="`status-${b.id}`" :value="b.status" class="small-select" @change="update(b, $event.target.value, b.rating)">
@@ -102,6 +126,11 @@ const STATUSES = [
 const statusLabel = value => STATUSES.find(s => s.value === value)?.label ?? ''
 const toRating = value => (value === '' ? null : Number(value))
 
+// Onglet des idees de lecture (pas un statut) : recommandations propres a la personne choisie.
+const IDEAS = 'IDEES'
+const ideas = ref(null)
+const loadingIdeas = ref(false)
+
 const status = ref('A_LIRE')
 const books = ref([])
 const loaded = ref(false)
@@ -114,9 +143,22 @@ const searchError = ref('')
 const adding = ref(false)
 const manual = ref(null)
 
+async function loadIdeas() {
+  loadingIdeas.value = true
+  ideas.value = null
+  try {
+    ideas.value = await api.getBookRecommendations(personId.value)
+  } catch (e) {
+    error.value = errorMessage(e, "Pas d'idée pour le moment, réessaie plus tard.")
+  } finally {
+    loadingIdeas.value = false
+  }
+}
+
 async function load() {
   if (!personId.value) return
   error.value = ''
+  if (status.value === IDEAS) return loadIdeas()
   try {
     books.value = await api.getBooks(personId.value, status.value)
   } catch (e) {
@@ -150,7 +192,8 @@ async function save(book, onDone) {
   try {
     const added = await api.addBook({ person: personId.value, ...book })
     onDone(added)
-    // Autre onglet : le changer recharge la liste (watch) ; meme onglet : on recharge.
+    // Autre onglet : le changer recharge la liste (watch) ; meme onglet : on recharge. Depuis les idees : on reste.
+    if (status.value === IDEAS) return
     if (status.value === added.status) await load()
     else status.value = added.status
   } catch (e) {
@@ -214,6 +257,7 @@ onMounted(async () => {
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
 .tabs button { border-radius: 999px; padding: 8px 14px; min-height: 0; background: var(--surface-2); color: var(--text-muted); border-color: var(--border); }
 .tabs button.active { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.reason { font-size: 13px; color: var(--primary); font-weight: 600; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; }
 .add { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .small-btn { min-height: 40px; padding: 8px 10px; font-size: 14px; }

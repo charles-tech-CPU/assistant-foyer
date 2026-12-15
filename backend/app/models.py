@@ -114,6 +114,8 @@ class DiscoverSwipe(Base):
     external_id: Mapped[str] = mapped_column(String(20))  # id TMDB (films, series) ou IGDB (jeux)
     seen: Mapped[bool] = mapped_column(Boolean)
     related: Mapped[str] = mapped_column(Text, default="[]")
+    # Saga / licence du titre (ex. "grand theft auto") : evite de proposer la meme a la suite.
+    family: Mapped[str] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
