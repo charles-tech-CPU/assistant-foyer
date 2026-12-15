@@ -42,6 +42,9 @@ export default {
   getTitle: (id, person) => client.get(`/media/titles/${id}`, { params: { person } }).then(data),
   setStatus: (id, person, status) => client.put(`/media/titles/${id}/status`, { person, status }).then(data),
   setReview: (id, person, review) => client.put(`/media/titles/${id}/review`, { person, ...review }).then(data),
+  // Relit les fiches TMDB/IGDB tout de suite (sinon chaque matin a 5h) : un type, ou une fiche
+  refreshTitles: kind => client.post('/media/refresh', null, { params: { kind } }).then(data),
+  refreshTitle: (id, person) => client.post(`/media/titles/${id}/refresh`, null, { params: { person } }).then(data),
   // episode null = toute la saison
   setEpisodes: (id, person, season, episode, seen) =>
     client.put(`/media/titles/${id}/episodes`, { person, season, episode, seen }).then(data),

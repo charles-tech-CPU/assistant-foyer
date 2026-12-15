@@ -40,12 +40,16 @@ export function statusLabel(kind, status) {
   return STATUS_LABELS[kind]?.[status] ?? ''
 }
 
-/** Onglets de statut d'un type : a voir, en cours, vu, et les archives. */
+/**
+ * Onglets de statut d'un type : a voir, en cours, vu, puis les archives. Pour les series, les archives sont
+ * les series terminees (vues ET finies : plus aucun episode a venir) et, a part, les series abandonnees.
+ */
 export function statusTabs(kind) {
-  return [
-    ...['A_VOIR', 'EN_COURS', 'VU'].map(value => ({ value, label: statusLabel(kind, value) })),
-    { value: 'ARCHIVES', label: 'Archivés' }
-  ]
+  const tabs = ['A_VOIR', 'EN_COURS', 'VU'].map(value => ({ value, label: statusLabel(kind, value) }))
+  if (kind === 'SERIE') {
+    return [...tabs, { value: 'ARCHIVES', label: 'Terminées' }, { value: 'ABANDONNEES', label: 'Abandonnées' }]
+  }
+  return [...tabs, { value: 'ARCHIVES', label: 'Archivés' }]
 }
 
 /** Libelle du bouton d'ajout "a voir" selon le type. */

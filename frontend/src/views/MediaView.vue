@@ -25,8 +25,18 @@
       <input id="media-search" v-model="query" :placeholder="searchPlaceholder" maxlength="100" />
       <button type="submit" :disabled="searching || !query.trim()">{{ searching ? 'Recherche…' : 'Rechercher' }}</button>
       <button v-if="!discovering" type="button" class="secondary" @click="discovering = true">Découvrir</button>
+      <button
+        type="button"
+        class="secondary"
+        :disabled="refreshing"
+        title="Les fiches sont relues automatiquement chaque matin à 5h"
+        @click="refreshAll"
+      >
+        {{ refreshing ? 'Mise à jour…' : '↻ Rafraîchir' }}
+      </button>
     </form>
     <p v-if="searchError" class="error">{{ searchError }}</p>
+    <p v-if="refreshInfo" class="muted" role="status">{{ refreshInfo }}</p>
 
     <section v-if="results" class="results" aria-label="Résultats de recherche">
       <div class="page-head">
@@ -104,6 +114,25 @@ const searchError = ref('')
 const adding = ref(null)
 
 const discovering = ref(false)
+const refreshing = ref(false)
+const refreshInfo = ref('')
+
+// Les fiches sont relues chaque matin a 5h ; ce bouton le fait tout de suite pour l'onglet affiche.
+async function refreshAll() {
+  refreshing.value = true
+  refreshInfo.value = ''
+  try {
+    const r = await api.refreshTitles(kind.value)
+    const plural = r.refreshed > 1 ? 's' : ''
+    const failed = r.failed ? `, ${r.failed} sans réponse de la source` : ''
+    refreshInfo.value = `${r.refreshed} fiche${plural} mise${plural} à jour${failed}.`
+    await load()
+  } catch (e) {
+    refreshInfo.value = errorMessage(e, 'Mise à jour impossible pour le moment.')
+  } finally {
+    refreshing.value = false
+  }
+}
 
 const searchPlaceholder = computed(() => ({
   FILM: 'Chercher un film…',
@@ -181,6 +210,7 @@ function stopDiscover() {
 
 watch([kind, status, personId], () => {
   results.value = null
+  refreshInfo.value = ''
   void load()
 })
 watch([kind, personId], () => {

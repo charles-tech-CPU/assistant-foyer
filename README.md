@@ -21,12 +21,15 @@ Chaque section est construite indépendamment : si une appli ne répond pas, sa 
 
 Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-foyer) a son propre statut par titre (à voir / en cours / vu, plus archivé), indépendamment des autres.
 
+- Séries : **Terminées** = entièrement vues **et** finies chez TMDB (Ended / Canceled, aucun épisode annoncé), rangées automatiquement ; une série vue mais qui continue reste dans « Vues ». Une série vue (ou terminée) qui annonce un nouvel épisode ou une nouvelle saison repasse **en cours** toute seule. **Abandonnées** : séries arrêtées en route (case sur la fiche, ou « Abandonné » à l'import). Au démarrage du backend, les séries mal rangées sont corrigées.
+- Doublons : un titre est reconnu par son nom (sans accents ni majuscules ; titre français, d'origine ou du fichier importé) et son année (±1), pas par son image. Une fiche importée sans fiche TMDB, ou une fiche TMDB sans affiche, devient la bonne fiche au lieu d'en créer une seconde ; les doublons déjà en base sont fusionnés au démarrage (statut le plus avancé, épisodes cochés, notes).
+
 - Onglets par type (Films / Séries / Jeux vidéo) et par statut ; jeux regroupés par licence.
 - Recherche dans TMDB (films, séries) ou IGDB (jeux) pour ajouter un titre.
 - Fiche : type (spin-off si TMDB le signale par mot-clé), années, saisons et épisodes, genres, thèmes (mots-clés TMDB), acteurs principaux avec les autres titres déjà vus par la personne où ils jouent, plateformes en France (abonnement ou gratuit, d'après TMDB/JustWatch ; sinon « non disponible »), prochain épisode, bande-annonce, recommandations TMDB (pour un jeu : date de sortie, plateformes, studio, autres jeux de la licence puis jeux similaires IGDB), note sur 10 et commentaire.
-- Cases par épisode (ou toute une saison) : le statut suit les cases ; une série entièrement vue, sans nouvel épisode annoncé, propose d'être archivée.
+- Cases par épisode (ou toute une saison) : le statut suit les cases ; une série entièrement vue et finie passe dans « Terminées ».
 - **Découvrir** (bouton sur chaque onglet, à volonté ; s'ouvre aussi seul au premier passage sur l'onglet Films) : un titre à la fois, « vu » / « pas vu » (« joué » / « pas joué » pour les jeux), jusqu'au bouton **Arrêter**. Un « vu » ajoute le titre à la liste « vu » ; un jeu « joué » va dans « en cours ». Pour les jeux, un 3e choix **À jouer plus tard** le met dans la liste « à jouer » (« pas joué » ne garde rien). Après un « vu », le suivant est de la même saga (films TMDB) ou licence (jeux IGDB), puis une recommandation de ce titre (TMDB, ou jeux similaires IGDB) ; sinon les plus populaires (TMDB) ou les plus notés (IGDB). Un titre déjà répondu ou déjà dans la liste n'est jamais reproposé.
-- Les fiches sont gardées en base et relues chez TMDB/IGDB quand elles ont plus de `MEDIA_REFRESH_DAYS` jours (si la source ne répond pas, l'ancienne fiche reste).
+- Les fiches sont gardées en base et relues chez TMDB/IGDB : **automatiquement chaque matin à `MEDIA_REFRESH_TIME` (05:00)** pour toutes les séries suivies (films et jeux quand leur fiche a plus de `MEDIA_REFRESH_DAYS` jours), et à l'ouverture d'une fiche ancienne. Bouton **↻ Rafraîchir** sur la page (tout l'onglet) et sur chaque fiche pour le faire tout de suite. Si la source ne répond pas, l'ancienne fiche reste.
 
 ### Import initial des séries
 
@@ -161,7 +164,8 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | (vide) | application Spotify (developer.spotify.com/dashboard) pour la recherche musicale du chat (client credentials) ; vide = recherche musicale désactivée |
 | `SPOTIFY_MARKET` | `FR` | pays des titres proposés |
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | (vide) | application Twitch (dev.twitch.tv/console) donnant accès à IGDB ; le serveur obtient lui-même le jeton (OAuth2 client credentials) ; vide = jeux désactivés |
-| `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche est relue |
+| `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche de film ou de jeu est relue |
+| `MEDIA_REFRESH_TIME` | `05:00` | relecture automatique des fiches suivies (séries : chaque jour) |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
 | `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
 | `OLLAMA_TIMEOUT_SECONDS` | `180` | au-delà, pas d'intro / le chat répond « indisponible » |

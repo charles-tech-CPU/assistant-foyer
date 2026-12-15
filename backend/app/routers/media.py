@@ -133,9 +133,12 @@ def list_titles(
     session: SessionDep,
     person: PersonQuery,
     kind: Kind,
-    state: Annotated[Status | Literal["ARCHIVES"], Query(alias="status")],
+    state: Annotated[Status | Literal["ARCHIVES", "ABANDONNEES"], Query(alias="status")],
 ) -> list[dict]:
-    """Les titres d'une personne pour un onglet ; les series archivees ont leur propre onglet."""
+    """
+    Les titres d'une personne pour un onglet. ARCHIVES : series terminees (vues et finies), films et jeux
+    archives ; ABANDONNEES : series archivees sans avoir ete vues jusqu'au bout.
+    """
     query = (
         select(Title, PersonTitle)
         .join(PersonTitle, PersonTitle.title_id == Title.id)
@@ -143,6 +146,10 @@ def list_titles(
     )
     if state == "ARCHIVES":
         query = query.where(PersonTitle.archived.is_(True))
+        if kind == "SERIE":
+            query = query.where(PersonTitle.status == "VU")
+    elif state == "ABANDONNEES":
+        query = query.where(PersonTitle.archived.is_(True), PersonTitle.status != "VU")
     else:
         query = query.where(PersonTitle.status == state, PersonTitle.archived.is_(False))
     rows = session.execute(query.order_by(PersonTitle.updated_at.desc(), Title.name)).all()
@@ -185,12 +192,32 @@ def add_title(body: AddIn, session: SessionDep, client: ClientDep, settings: Set
     return detail(title.id, session, client, settings, now, body.person)
 
 
+@router.post("/refresh", responses=SOURCE_DOWN)
+def refresh_titles(
+    session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep, kind: Kind | None = None
+) -> dict:
+    """
+    Relit tout de suite les fiches TMDB/IGDB des titres suivis (sinon fait chaque matin a MEDIA_REFRESH_TIME) :
+    nouveaux episodes, series terminees ou qui reprennent.
+    """
+    return library.refresh_all(session, client, settings, now, kind)
+
+
+@router.post("/titles/{title_id}/refresh", responses=NOT_FOUND)
+def refresh_title(
+    title_id: int, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep, person: PersonQuery
+) -> dict:
+    """Relit la fiche d'un titre tout de suite."""
+    library.refresh(session, client, settings, _find(session, title_id), now, force=True)
+    return detail(title_id, session, client, settings, now, person)
+
+
 @router.get("/titles/{title_id}", responses=NOT_FOUND)
 def detail(
     title_id: int, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep, person: PersonQuery
 ) -> dict:
     title = _find(session, title_id)
-    library.refresh_if_stale(session, client, settings, title, now)
+    library.refresh(session, client, settings, title, now)
     data = library.data_of(title)
     pt = library.link(session, person, title.id)
     seen = library.seen_episodes(session, person, title.id)
@@ -218,7 +245,8 @@ def detail(
         ],
         "imported": {k: v for k, v in (data.get("import") or {}).items() if v not in (None, "", [])},
         "note": pt.note if pt else None,
-        "suggestArchive": library.suggest_archive(title, pt),
+        "finished": library.series_finished(title),
+        "fetchedAt": title.fetched_at.isoformat() if title.fetched_at else None,
         "source": title.source,
     }
 
@@ -236,14 +264,18 @@ def put_status(
 def put_review(
     title_id: int, body: ReviewIn, session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep
 ) -> dict:
-    """Note personnelle, commentaire, archivage."""
-    _find(session, title_id)
+    """
+    Note personnelle, commentaire, archivage. Une serie vue est "terminee" automatiquement (selon TMDB) :
+    pour une serie, archived ne sert qu'a l'abandonner (ou la reprendre) tant qu'elle n'est pas vue.
+    """
+    title = _find(session, title_id)
     pt = library.link(session, body.person, title_id)
     if pt is None:
         raise HTTPException(status_code=409, detail="Ajoute d'abord ce titre à ta liste.")
     pt.rating = body.rating
     pt.note = (body.note or "").strip() or None
-    pt.archived = body.archived
+    if title.kind != "SERIE" or pt.status != "VU":
+        pt.archived = body.archived
     pt.updated_at = library.naive(now)
     session.commit()
     return detail(title_id, session, client, settings, now, body.person)

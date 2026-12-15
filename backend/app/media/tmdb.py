@@ -115,6 +115,8 @@ def details(client: httpx.Client, settings: Settings, kind: str, tmdb_id: str, t
         "genres": [g["name"] for g in raw.get("genres") or []],
         "themes": [k for k in keywords if k.lower() not in SPIN_OFF_KEYWORDS][:6],
         "typeLabel": base["typeLabel"],
+        # Titre d'origine : sert a reconnaitre un doublon (fiche importee sous son nom anglais, par exemple).
+        "originalName": raw.get("original_title") if is_film else raw.get("original_name"),
         "spinOff": spin_off,
         "cast": [
             {
@@ -167,6 +169,8 @@ def _tv(raw: dict, today: date) -> dict:
         "episodeCount": sum(s["episodes"] for s in seasons),
         "years": f"{first}-{end}" if first and end and end != first else (str(first) if first else ""),
         "statusLabel": TV_STATUS.get(raw.get("status"), raw.get("status") or ""),
+        # Statut brut TMDB : Ended / Canceled = plus aucun episode a venir (serie "terminee").
+        "tmdbStatus": raw.get("status") or "",
         "nextEpisode": {
             "date": nxt.get("air_date"),
             "season": nxt.get("season_number"),

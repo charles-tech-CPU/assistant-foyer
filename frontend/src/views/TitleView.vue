@@ -31,6 +31,11 @@
           le {{ longDate(title.nextEpisode.date) }}
         </p>
         <a v-if="title.trailer" :href="title.trailer" target="_blank" rel="noopener" class="trailer">▶ Bande-annonce</a>
+        <p v-if="title.source !== 'manual'" class="muted small">
+          Fiche mise à jour {{ title.fetchedAt ? `le ${fullDate(title.fetchedAt.slice(0, 10))}` : 'jamais' }}
+          (chaque matin à 5h pour les séries)
+          <button type="button" class="link-btn" :disabled="busy" @click="refreshNow">↻ Rafraîchir</button>
+        </p>
 
         <div class="status" role="group" aria-label="Mon statut">
           <button
@@ -51,9 +56,12 @@
       </div>
     </section>
 
-    <section v-if="title.suggestArchive" class="card archive">
-      <p>Série terminée et entièrement vue : l'archiver pour alléger la liste ?</p>
-      <button type="button" :disabled="busy" @click="saveReview({ archived: true })">Archiver</button>
+    <section v-if="title.kind === 'SERIE' && title.archived" class="card archive">
+      <p v-if="title.status === 'VU'">Série terminée : entièrement vue, plus aucun épisode à venir.</p>
+      <p v-else>Série abandonnée.</p>
+      <button v-if="title.status !== 'VU'" type="button" :disabled="busy" @click="saveReview({ archived: false })">
+        Reprendre
+      </button>
     </section>
 
     <section v-if="title.overview" class="card">
@@ -94,9 +102,13 @@
           Commentaire
           <textarea v-model="review.note" rows="2" maxlength="2000"></textarea>
         </label>
-        <label class="check">
+        <label v-if="title.kind !== 'SERIE'" class="check">
           <input v-model="review.archived" type="checkbox" />
           Archivé
+        </label>
+        <label v-else-if="title.status !== 'VU'" class="check">
+          <input v-model="review.archived" type="checkbox" />
+          Abandonnée
         </label>
         <button type="submit" :disabled="busy">Enregistrer</button>
       </form>
@@ -160,7 +172,9 @@ const review = reactive({ rating: null, note: '', archived: false })
 
 const backLink = computed(() => {
   const kind = title.value?.kind ?? 'SERIE'
-  const statut = title.value?.archived ? 'ARCHIVES' : (title.value?.status ?? 'A_VOIR')
+  const t = title.value
+  let statut = t?.status ?? 'A_VOIR'
+  if (t?.archived) statut = kind === 'SERIE' && t.status !== 'VU' ? 'ABANDONNEES' : 'ARCHIVES'
   return { path: '/a-regarder', query: { type: kind, statut } }
 })
 
@@ -210,6 +224,8 @@ async function act(call, fallback) {
 }
 
 const load = () => act(() => api.getTitle(props.id, personId.value), 'Impossible de charger cette fiche.')
+const refreshNow = () =>
+  act(() => api.refreshTitle(props.id, personId.value), 'Mise à jour impossible pour le moment.')
 const setStatus = s => act(() => api.setStatus(props.id, personId.value, s), 'Impossible de changer le statut.')
 const setEpisodes = (season, episode, seen) =>
   act(() => api.setEpisodes(props.id, personId.value, season, episode, seen), 'Impossible de cocher cet épisode.')
@@ -308,6 +324,17 @@ h3 {
 .archive p {
   margin: 0;
   font-weight: 600;
+}
+.small {
+  font-size: 14px;
+}
+.link-btn {
+  min-height: 0;
+  padding: 2px 6px;
+  font-size: 14px;
+  background: none;
+  color: var(--primary);
+  border: none;
 }
 .overview {
   margin: 0;

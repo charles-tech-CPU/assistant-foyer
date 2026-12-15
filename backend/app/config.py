@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     spotify_market: str = "FR"
     # Les fiches sont relues chez TMDB/IGDB quand elles ont plus de N jours (prochain episode, plateformes).
     media_refresh_days: int = 7
+    # Heure de la relecture automatique des fiches suivies (series : chaque jour), avant le brief.
+    media_refresh_time: str = "05:00"
 
     @property
     def zone(self) -> ZoneInfo:

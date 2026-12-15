@@ -3,14 +3,23 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, get_settings
-from app.db import init_engine
+from app.db import init_engine, new_session
+from app.media import library
 from app.routers import books, brief, chat, homework, learning, media, pokemon, progress, surprise
 from app.scheduler import start_scheduler
+
+
+def tidy_media(settings: Settings) -> None:
+    """Au demarrage : fusionne les titres en double et range les series mal classees (sans appel reseau)."""
+    with new_session() as session:
+        library.merge_duplicates(session)
+        library.reclassify_all(session, datetime.now(settings.zone))
 
 
 def create_app(settings: Settings | None = None, scheduler: bool = True) -> FastAPI:
@@ -18,6 +27,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
     settings = settings or get_settings()
     init_engine(settings.database_url)
+    tidy_media(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
