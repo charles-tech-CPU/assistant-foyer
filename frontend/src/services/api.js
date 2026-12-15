@@ -91,6 +91,19 @@ export default {
   getSurprise: exclude => client.get('/surprise', { params: { exclude } }).then(data),
   pickSurprise: (key, label) => client.post('/surprise/picks', { key, label }),
 
+  // Page discrete /emploi : offres du Google Sheet (lecture seule) + suivi local, CV (un seul fichier)
+  getJobStatus: () => client.get('/jobsearch/status').then(data),
+  syncJobs: () => client.post('/jobsearch/sync').then(data),
+  getJobOffers: () => client.get('/jobsearch/offers').then(data),
+  updateJobOffer: (id, changes) => client.patch(`/jobsearch/offers/${id}`, changes).then(data),
+  getCvInfo: () => client.get('/jobsearch/cv/info').then(data),
+  uploadCv: file =>
+    client.post('/jobsearch/cv', file, {
+      params: { filename: file.name },
+      headers: { 'Content-Type': file.type || 'application/octet-stream' }
+    }).then(data),
+  cvUrl: () => `${BASE_URL}/jobsearch/cv`,
+
   getWeeklyProgress: week => client.get('/progress/weekly', { params: { week } }).then(data)
 }
 

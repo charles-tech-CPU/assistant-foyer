@@ -3,6 +3,7 @@ import BooksView from '../views/BooksView.vue'
 import BriefView from '../views/BriefView.vue'
 import ChatView from '../views/ChatView.vue'
 import HomeworkView from '../views/HomeworkView.vue'
+import JobSearchView from '../views/JobSearchView.vue'
 import LearningSubjectView from '../views/LearningSubjectView.vue'
 import LearningView from '../views/LearningView.vue'
 import LessonView from '../views/LessonView.vue'
@@ -24,6 +25,8 @@ export default createRouter({
     { path: '/apprendre', component: LearningView },
     { path: '/apprendre/:subjectKey', component: LearningSubjectView, props: true },
     { path: '/apprendre/:subjectKey/:lessonKey', component: LessonView, props: true },
-    { path: '/progres', component: ProgressView }
+    { path: '/progres', component: ProgressView },
+    // Page discrete (hors navigation) : acces par la petite icone en bas de page
+    { path: '/emploi', component: JobSearchView }
   ]
 })

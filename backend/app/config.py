@@ -70,6 +70,14 @@ class Settings(BaseSettings):
     # Heure de la relecture automatique des fiches suivies (series : chaque jour), avant le brief.
     media_refresh_time: str = "05:00"
 
+    # Recherche d'emploi (page discrete /emploi) : Google Sheet publie en CSV, lu toutes les N heures.
+    # URL vide = fonctionnalite non configuree. Le CV est range dans JOBSEARCH_DIR (vide : dossier de la base).
+    jobsearch_sheet_url: str = ""
+    jobsearch_refresh_hours: float = 6.0
+    jobsearch_dir: str = ""
+    # Prenom affiche sur la page (defini sur le serveur, jamais dans le depot public).
+    jobsearch_person_name: str = ""
+
     @property
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)

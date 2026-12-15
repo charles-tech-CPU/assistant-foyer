@@ -20,6 +20,10 @@
   <main :style="{ '--accent': accent }">
     <router-view />
   </main>
+  <!-- Acces discret a une page hors navigation (volontairement peu visible) -->
+  <footer class="corner">
+    <router-link to="/emploi" class="quiet" aria-label="Outils" title="Outils">◦</router-link>
+  </footer>
 </template>
 
 <script setup>
@@ -41,5 +45,24 @@ const PAGES = [
 
 const route = useRoute()
 const isCurrent = page => (page.exact ? route.path === page.to : route.path.startsWith(page.to))
-const accent = computed(() => PAGES.find(isCurrent)?.color ?? '#4f46e5')
+const accent = computed(() => PAGES.find(isCurrent)?.color ?? '#64748b')
 </script>
+
+<style scoped>
+.corner {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 14px 10px;
+  margin-top: auto;
+}
+.quiet {
+  color: var(--text-muted);
+  opacity: 0.35;
+  font-size: 14px;
+  padding: 4px 8px;
+}
+.quiet:hover,
+.quiet:focus-visible {
+  opacity: 0.8;
+}
+</style>

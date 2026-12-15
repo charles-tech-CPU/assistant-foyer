@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import Settings, get_settings
 from app.db import init_engine, new_session
 from app.media import library
-from app.routers import books, brief, calendar, chat, homework, learning, media, pokemon, progress, surprise
+from app.routers import books, brief, calendar, chat, homework, jobsearch, learning, media, pokemon, progress, surprise
 from app.scheduler import start_scheduler
 
 
@@ -55,6 +55,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     app.include_router(surprise.router)
     app.include_router(progress.router)
     app.include_router(calendar.router)
+    app.include_router(jobsearch.router)
 
     @app.get("/api/health")
     def health() -> dict:

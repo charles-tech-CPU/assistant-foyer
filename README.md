@@ -150,6 +150,23 @@ de calendrier-foyer), avec navigation semaine par semaine : devoirs à rendre da
 rubrique est une fonction de `SOURCES` dans `app/progress.py` : y ajouter une fonction suffit pour afficher
 plus tard les progrès du module Apprendre.
 
+## Page Emploi (hors navigation)
+
+Route `/emploi`, sans onglet : on y accède par la petite icône discrète en bas à droite. Suivi d'une recherche
+d'emploi tenue ailleurs, dans un Google Sheet **publié en CSV** (lecture seule) :
+
+- Le CSV est relu toutes les `JOBSEARCH_REFRESH_HOURS` heures (et au démarrage, et par le bouton « Mettre à jour »),
+  redirections suivies, UTF-8. Colonnes lues **par leur nom** (l'ordre peut changer) : Date de la recherche, Intitulé
+  du poste, Entreprise, Plateforme, Lien vers l'offre, Lieu / Accessibilité, Mission principale, Type de contrat,
+  Adresse postale, Adresse mail de contact, Téléphone de contact, Date de candidature, Statut de réponse, Notes.
+- Table `job_offer` (upsert, clé = lien de l'offre + date de la recherche). Le statut local (candidature envoyée /
+  pas intéressée / vide) et les notes locales ne sont jamais écrasés par la relecture.
+- Un CV (PDF, Word, OpenDocument, 10 Mo au plus), remplacé à chaque envoi, rangé dans `JOBSEARCH_DIR/jobsearch`.
+- API : `GET /api/jobsearch/status`, `POST /api/jobsearch/sync`, `GET /api/jobsearch/offers`,
+  `PATCH /api/jobsearch/offers/{id}`, `POST /api/jobsearch/cv?filename=` (corps = le fichier), `GET /api/jobsearch/cv`,
+  `GET /api/jobsearch/cv/info`. Sans `JOBSEARCH_SHEET_URL` : `{"configured": false}`, liste vide, et la page
+  l'indique.
+
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Lancer en local
@@ -191,6 +208,10 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | (vide) | application Twitch (dev.twitch.tv/console) donnant accès à IGDB ; le serveur obtient lui-même le jeton (OAuth2 client credentials) ; vide = jeux désactivés |
 | `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche de film ou de jeu est relue |
 | `MEDIA_REFRESH_TIME` | `05:00` | relecture automatique des fiches suivies (séries : chaque jour) |
+| `JOBSEARCH_SHEET_URL` | (vide) | adresse CSV du Google Sheet publié (page Emploi) ; vide = fonctionnalité non configurée |
+| `JOBSEARCH_REFRESH_HOURS` | `6` | intervalle de relecture du Sheet |
+| `JOBSEARCH_DIR` | (dossier de la base, `/data` en prod) | où ranger le CV |
+| `JOBSEARCH_PERSON_NAME` | (vide) | prénom affiché sur la page (« CV de … »), à définir sur le serveur |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
 | `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
 | `OLLAMA_TIMEOUT_SECONDS` | `180` | au-delà, pas d'intro / le chat répond « indisponible » |
@@ -241,4 +262,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, les colonnes `brief.intro`, `chat_message.data` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.

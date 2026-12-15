@@ -227,3 +227,34 @@ class SurprisePick(Base):
     key: Mapped[str] = mapped_column(String(60), index=True)  # ex. recette:perso:3, titre:12, activite:4
     label: Mapped[str] = mapped_column(String(300))
     picked_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class JobOffer(Base):
+    """
+    Une offre de la recherche d'emploi, recopiee du Google Sheet (lecture seule, maintenu ailleurs). Cle : lien de
+    l'offre + date de la recherche. local_status / local_notes sont propres a l'appli : jamais ecrases par la synchro.
+    """
+
+    __tablename__ = "job_offer"
+    __table_args__ = (UniqueConstraint("source_key", "search_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Lien de l'offre (ou "titre | entreprise" si la ligne n'a pas de lien) : avec la date, identifie la ligne.
+    source_key: Mapped[str] = mapped_column(String(600))
+    search_date: Mapped[str] = mapped_column(String(30))
+    job_title: Mapped[str] = mapped_column(String(300), nullable=True)
+    company: Mapped[str] = mapped_column(String(200), nullable=True)
+    platform: Mapped[str] = mapped_column(String(100), nullable=True)
+    link: Mapped[str] = mapped_column(String(600), nullable=True)
+    location: Mapped[str] = mapped_column(String(300), nullable=True)
+    mission: Mapped[str] = mapped_column(Text, nullable=True)
+    contract: Mapped[str] = mapped_column(String(100), nullable=True)
+    address: Mapped[str] = mapped_column(String(300), nullable=True)
+    contact_email: Mapped[str] = mapped_column(String(200), nullable=True)
+    contact_phone: Mapped[str] = mapped_column(String(50), nullable=True)
+    applied_date: Mapped[str] = mapped_column(String(30), nullable=True)
+    sheet_status: Mapped[str] = mapped_column(String(100), nullable=True)
+    sheet_notes: Mapped[str] = mapped_column(Text, nullable=True)
+    local_status: Mapped[str] = mapped_column(String(30), nullable=True)
+    local_notes: Mapped[str] = mapped_column(Text, nullable=True)
+    synced_at: Mapped[datetime] = mapped_column(DateTime)

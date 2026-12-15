@@ -9,8 +9,10 @@ from datetime import datetime
 import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from app import brief as briefs
+from app import jobsearch
 from app.config import Settings
 from app.db import new_session
 from app.media import library
@@ -34,6 +36,12 @@ def refresh_media(settings: Settings) -> None:
     LOG.info("Fiches relues : %s", report)
 
 
+def sync_jobsearch(settings: Settings) -> None:
+    now = datetime.now(settings.zone)
+    with new_session() as session, httpx.Client(timeout=settings.http_timeout_seconds) as client:
+        LOG.info("Recherche d'emploi : %s", jobsearch.sync(session, client, settings, now))
+
+
 def start_scheduler(settings: Settings) -> BackgroundScheduler:
     hours, minutes = (int(x) for x in settings.brief_time.split(":"))
     scheduler = BackgroundScheduler(timezone=settings.zone)
@@ -52,5 +60,14 @@ def start_scheduler(settings: Settings) -> BackgroundScheduler:
         id="brief",
         misfire_grace_time=3600,
     )
+    if jobsearch.configured(settings):
+        # Premiere lecture tout de suite, puis toutes les N heures.
+        scheduler.add_job(
+            sync_jobsearch,
+            IntervalTrigger(hours=settings.jobsearch_refresh_hours, timezone=settings.zone),
+            args=[settings],
+            id="jobsearch",
+            next_run_time=datetime.now(settings.zone),
+        )
     scheduler.start()
     return scheduler
