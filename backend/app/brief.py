@@ -15,6 +15,7 @@ from app import llm
 from app.config import Settings
 from app.models import Brief
 from app.sources import Section
+from app.sources.birthdays import birthday_section
 from app.sources.calendar import agenda_section
 from app.sources.camera import camera_section
 from app.sources.local import homework_section, watch_section
@@ -52,9 +53,19 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
                 lines.append(f"Resultats {label} indisponibles pour le moment.")
         return results_section(lines)
 
+    def birthdays() -> list[Section]:
+        """Section absente s'il n'y a rien a signaler ; calendrier en panne : l'agenda le signale deja."""
+        try:
+            section = birthday_section(client, settings.calendar_url, today)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            LOG.warning("Anniversaires indisponibles : %s", e)
+            return []
+        return [section] if section else []
+
     # TODO etape suivante : resume des mails importants (Gmail, lecture seule) une fois l'OAuth fait.
     return [
         safe("agenda", "Agenda du jour", "📅", lambda: agenda_section(client, settings.calendar_url, now)),
+        *birthdays(),
         sport_section(now, settings.sport_weekday_time, settings.sport_weekend_label),
         homework_section(session, today, settings.child_name),
         safe("results", "Resultats a checker", "🏆", results),

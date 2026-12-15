@@ -7,6 +7,7 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Section | Source |
 |---|---|
 | Agenda du jour (rendez-vous restants) | calendrier-foyer `GET /api/events` |
+| Anniversaires (le jour même, ou rappel dans les 7 jours avec l'âge ; section absente sinon) | calendrier-foyer `GET /api/persons` (`birthDate`) |
 | Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`) |
 | Devoirs de l'enfant (en retard, aujourd'hui, demain) | saisis dans l'appli (page **Devoirs**) |
 | Résultats à checker | foot-results et lol-results (équipes suivies), tennis-results (joueurs favoris des tournois en cours) |

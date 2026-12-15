@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from unittest.mock import patch
 
 import httpx
@@ -7,6 +7,7 @@ from app.config import Settings
 from app.db import new_session
 from app.models import Brief, PersonTitle, Title
 from app.scheduler import prepare_brief, start_scheduler
+from app.sources.birthdays import birthday_lines, next_birthday
 from app.sources.camera import _duration
 from app.sources.sport import sport_section
 from tests.conftest import CAL, CAM, FOOT, LOL, NOW, PARIS, TENNIS
@@ -206,6 +207,7 @@ def test_brief_complet(client, mock_http, session):
 
 def test_sources_en_panne_et_listes_vides(client, mock_http):
     mock_http.get(f"{CAL}/api/events").mock(side_effect=httpx.ConnectError("refus"))
+    mock_http.get(f"{CAL}/api/persons").mock(side_effect=httpx.ConnectError("refus"))
     mock_http.get(f"{CAM}/api/videos/2027-01-18/timeline").respond(json={"available": False, "events": []})
     mock_http.get(f"{FOOT}/api/teams").respond(status_code=500)
     mock_http.get(f"{LOL}/api/teams").respond(json=[])
@@ -223,6 +225,7 @@ def test_sources_en_panne_et_listes_vides(client, mock_http):
     assert section(brief, "camera")["empty"] == "Pas de video pour hier."
     assert section(brief, "homework")["lines"] == []
     assert section(brief, "watch")["lines"] == []
+    assert "birthdays" not in [s["key"] for s in brief["sections"]]
 
 
 def test_camera_sans_mouvement(client, mock_http):
@@ -255,3 +258,53 @@ def test_preparation_planifiee(client, settings, mock_http):
         assert str(job.trigger.fields[6]) == "45"
     finally:
         scheduler.shutdown(wait=False)
+
+
+# ----- Anniversaires -----
+
+
+def test_anniversaires_aujourdhui_bientot_et_hors_fenetre():
+    today = NOW.date()  # mardi 19 janvier 2027
+    persons = [
+        {"id": 1, "firstName": "Caitlyn", "birthDate": "2015-01-19"},  # aujourd'hui
+        {"id": 2, "firstName": "Selome", "birthDate": "1990-01-24"},  # dans 5 jours
+        {"id": 3, "firstName": "Lea", "birthDate": "2012-01-20"},  # demain
+        {"id": 4, "firstName": "Charles", "birthDate": "1985-01-26"},  # dans 7 jours : dernier jour de la fenetre
+        {"id": 5, "firstName": "Mamie", "birthDate": "1950-01-27"},  # dans 8 jours : hors fenetre
+        {"id": 6, "firstName": "Papi", "birthDate": "1948-01-18"},  # hier : dans un an
+        {"id": 7, "firstName": "Sans date"},
+    ]
+    assert birthday_lines(persons, today) == [
+        "C'est l'anniversaire de Caitlyn aujourd'hui : 12 ans !",
+        "L'anniversaire de Lea approche (demain, 15 ans).",
+        "L'anniversaire de Selome approche (dans 5 jours, 37 ans).",
+        "L'anniversaire de Charles approche (dans 7 jours, 42 ans).",
+    ]
+    # Hors fenetre seulement : rien a afficher.
+    assert birthday_lines(persons[4:], today) == []
+
+
+def test_anniversaire_29_fevrier():
+    birth = date(2016, 2, 29)
+    assert next_birthday(birth, date(2027, 2, 20)) == date(2027, 2, 28)
+    assert next_birthday(birth, date(2028, 2, 20)) == date(2028, 2, 29)
+    assert next_birthday(birth, date(2027, 3, 1)) == date(2028, 2, 29)
+
+
+def test_section_anniversaires_dans_le_brief(client, mock_http):
+    mock_sources(mock_http)
+    keys = [s["key"] for s in client.get("/api/brief/today").json()["sections"]]
+    assert "birthdays" not in keys  # personne sans anniversaire proche : pas de section
+
+    mock_http.get(f"{CAL}/api/persons").respond(
+        json=[{"id": 2, "firstName": "Lea", "birthDate": "2012-01-19"}, {"id": 3, "firstName": "Selome"}]
+    )
+    brief = client.post("/api/brief/regenerate").json()
+    assert [s["key"] for s in brief["sections"]][:2] == ["agenda", "birthdays"]
+    assert section(brief, "birthdays")["lines"] == ["C'est l'anniversaire de Lea aujourd'hui : 15 ans !"]
+
+    # Calendrier en panne : l'agenda le signale, pas de section anniversaires en erreur.
+    mock_http.get(f"{CAL}/api/persons").respond(500)
+    brief = client.post("/api/brief/regenerate").json()
+    assert "birthdays" not in [s["key"] for s in brief["sections"]]
+    assert section(brief, "agenda")["error"]
