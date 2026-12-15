@@ -3,6 +3,8 @@ Livres : recherche sur Open Library (gratuite, sans cle) pour retrouver titre, a
 User-Agent generique, sans information personnelle.
 """
 
+from itertools import islice
+
 import httpx
 
 COVERS = "https://covers.openlibrary.org/b/id/{}-M.jpg"
@@ -13,11 +15,11 @@ SEARCH_LIMIT = 8
 
 def _result(doc: dict) -> dict:
     cover = doc.get("cover_i")
-    authors = list(doc.get("author_name") or [])
+    authors = ", ".join(islice(doc.get("author_name") or (), 2))  # deux auteurs au plus
     return {
         "olKey": doc.get("key"),
         "title": doc.get("title") or "",
-        "author": ", ".join(authors[:2]) if authors else None,
+        "author": authors or None,
         "year": doc.get("first_publish_year"),
         "coverUrl": COVERS.format(cover) if cover else None,
     }
