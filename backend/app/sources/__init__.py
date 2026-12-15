@@ -35,3 +35,15 @@ MONTHS = [
 def day_month(day) -> str:
     """'12 mars' (sans dependre de la locale du serveur)."""
     return f"{day.day} {MONTHS[day.month - 1]}"
+
+
+WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+
+
+def day_label(day, today) -> str:
+    """'aujourd'hui', 'demain' ou 'samedi 23 janvier'."""
+    if day == today:
+        return "aujourd'hui"
+    if (day - today).days == 1:
+        return "demain"
+    return f"{WEEKDAYS[day.weekday()]} {day_month(day)}"

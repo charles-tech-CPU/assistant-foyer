@@ -67,13 +67,23 @@ def _alias_group(name: str) -> set[str]:
 
 def find_team(name: str, teams: list[dict]) -> dict | None:
     """L'equipe de la liste qui correspond le mieux au nom suivi, ou None."""
+    found = find_teams(name, teams)
+    # Plusieurs candidats (ex. "Lyon" et "Lyon B") : le nom le plus court, le plus proche de l'equipe premiere.
+    return min(found, key=lambda t: len(normalize(str(t.get("name") or "")))) if found else None
+
+
+def find_teams(name: str, teams: list[dict]) -> list[dict]:
+    """
+    Toutes les fiches de l'appli qui designent l'equipe suivie. Une appli peut garder un club en double (ex.
+    foot-results : "LYON" pour la Ligue 1 et "OLYMPIQUE LYONNAIS" pour la coupe d'Europe, chacune avec ses
+    matchs) : les fiches du nom exact et de ses alias sont toutes renvoyees.
+    """
     key = normalize(name)
     if not key:
-        return None
+        return []
     names = {id(t): _names(t) for t in teams}
     checks = [
-        lambda t: key in names[id(t)],
-        lambda t: bool(_alias_group(name) & names[id(t)]),
+        lambda t: bool(({key} | _alias_group(name)) & names[id(t)]),
         lambda t: any(len(n) >= 2 and " " not in n and n == _initials(name) for n in names[id(t)])
         or any(_initials(n) == key and len(key) >= 2 for n in names[id(t)]),
         lambda t: any(_same_words(name, n) for n in names[id(t)]),
@@ -83,9 +93,8 @@ def find_team(name: str, teams: list[dict]) -> dict | None:
     for check in checks:
         found = [t for t in teams if check(t)]
         if found:
-            # Plusieurs candidats (ex. "Lyon" et "Lyon B") : le nom le plus court, le plus proche de l'equipe premiere.
-            return min(found, key=lambda t: len(normalize(str(t.get("name") or ""))))
-    return None
+            return found
+    return []
 
 
 def _same_words(a: str, b: str) -> bool:

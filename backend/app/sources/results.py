@@ -3,15 +3,22 @@ Resultats a checker : foot (foot-results), LoL (lol-results) pour les equipes su
 (tennis-results) pour les joueurs favoris des tournois en cours.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 import httpx
 
-from app.sources import Section, hhmm
-from app.sources.teams import find_team
+from app.sources import Section, day_label, hhmm
+from app.sources.teams import find_teams
+
+LOG = logging.getLogger(__name__)
 
 COMPLETED = "COMPLETED"
+# Statuts d'un match qui n'aura pas lieu a la date prevue : pas un "prochain match".
+NOT_COMING = {COMPLETED, "POSTPONED", "SUSPENDED", "CANCELLED", "CANCELED"}
+# Dernier resultat : joue dans les 7 derniers jours. Prochain match : le premier programme, quelle que soit sa date.
+RECENT_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -26,22 +33,36 @@ class TeamSport:
 
 
 def team_lines(client: httpx.Client, sport: TeamSport, followed: list[str], today: date) -> list[str]:
-    """Dernier resultat (hier ou avant-hier) et prochain match (aujourd'hui ou demain) de chaque equipe."""
+    """Dernier resultat (7 derniers jours) et prochain match programme de chaque equipe suivie."""
     teams = client.get(f"{sport.base_url}/api/teams").json()
     lines: list[str] = []
     seen: set[int] = set()
     for name in followed:
-        # Nom tolerant : "Paris Saint Germain", "Paris SG" ou "PSG" retrouvent la meme equipe.
-        team = find_team(name, teams)
-        if team is None:
+        # Nom tolerant ("Paris Saint Germain", "Paris SG", "PSG"), et toutes les fiches d'un club en double.
+        found = find_teams(name, teams)
+        if not found:
+            LOG.warning("%s : equipe suivie %r introuvable parmi %d equipes", sport.label, name, len(teams))
             lines.append(f'{sport.label} : equipe introuvable "{name}".')
             continue
-        matches = client.get(f"{sport.base_url}/api/matches", params={"teamId": team["id"]}).json()
-        for m in _recent(matches, today) + _upcoming(matches, today):
+        matches = _matches(client, sport, found)
+        chosen = _recent(matches, today) + _upcoming(matches, today)
+        if not chosen:
+            LOG.info("%s : %r (fiches %s) sans match recent ni programme", sport.label, name, [t["id"] for t in found])
+            lines.append(f"{sport.label} : {found[0].get('name') or name}, pas de match recent ni programme.")
+        for m in chosen:
             if m["id"] not in seen:
                 seen.add(m["id"])
                 lines.append(f"{sport.label} : {_describe(m, sport, today)}")
     return lines
+
+
+def _matches(client: httpx.Client, sport: TeamSport, teams: list[dict]) -> list[dict]:
+    """Les matchs de toutes les fiches de l'equipe, sans doublon."""
+    by_id: dict = {}
+    for team in teams:
+        for m in client.get(f"{sport.base_url}/api/matches", params={"teamId": team["id"]}).json():
+            by_id.setdefault(m["id"], m)
+    return list(by_id.values())
 
 
 def _dated(matches: list[dict]) -> list[dict]:
@@ -49,16 +70,19 @@ def _dated(matches: list[dict]) -> list[dict]:
     return [m for m in matches if m.get("date")]
 
 
+def _when(m: dict) -> tuple[str, str]:
+    return m["date"], m.get("time") or ""
+
+
 def _recent(matches: list[dict], today: date) -> list[dict]:
-    since = (today - timedelta(days=2)).isoformat()
-    played = [m for m in _dated(matches) if m.get("status") == COMPLETED and since <= m["date"] < today.isoformat()]
-    return sorted(played, key=lambda m: (m["date"], m.get("time") or ""))[-1:]
+    since = (today - timedelta(days=RECENT_DAYS)).isoformat()
+    played = [m for m in _dated(matches) if m.get("status") == COMPLETED and since <= m["date"] <= today.isoformat()]
+    return sorted(played, key=_when)[-1:]
 
 
 def _upcoming(matches: list[dict], today: date) -> list[dict]:
-    until = (today + timedelta(days=1)).isoformat()
-    coming = [m for m in _dated(matches) if m.get("status") != COMPLETED and today.isoformat() <= m["date"] <= until]
-    return sorted(coming, key=lambda m: (m["date"], m.get("time") or ""))[:1]
+    coming = [m for m in _dated(matches) if m.get("status") not in NOT_COMING and m["date"] >= today.isoformat()]
+    return sorted(coming, key=_when)[:1]
 
 
 def _describe(m: dict, sport: TeamSport, today: date) -> str:
@@ -68,9 +92,8 @@ def _describe(m: dict, sport: TeamSport, today: date) -> str:
     if m.get("status") == COMPLETED:
         text = f"{t1} {m.get('score1')}-{m.get('score2')} {t2}"
     else:
-        day = "aujourd'hui" if m["date"] == today.isoformat() else "demain"
         clock = f" a {hhmm(m['time'])}" if m.get("time") else ""
-        text = f"{t1} - {t2}, {day}{clock}"
+        text = f"{t1} - {t2}, {day_label(date.fromisoformat(m['date']), today)}{clock}"
     return f"{text} ({competition})" if competition else text
 
 

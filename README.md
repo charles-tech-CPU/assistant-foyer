@@ -11,7 +11,7 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`), avec le programme concret du jour (thème et exercices, `WEEK_PLAN` dans `app/sources/sport.py`) |
 | Devoirs de l'enfant (en retard, aujourd'hui, demain, puis le reste de la semaine) | saisis dans l'appli (page **Devoirs**) |
 | Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie au-delà de son budget ce mois-ci, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts), si `BUDGET_URL` est défini |
-| Résultats à checker | foot-results et lol-results (équipes suivies), tennis-results (joueurs favoris des tournois en cours) |
+| Résultats à checker | foot-results et lol-results (équipes suivies : dernier résultat des 7 derniers jours et prochain match programmé, quelle que soit sa date ; toutes les fiches d'un club en double sont lues), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
 | À regarder ce soir | une série **déjà commencée** (prochain épisode à voir, pour qui, plateforme) et une série **à découvrir** (« à voir » que personne n'a commencée, avec genres, plateforme et résumé ; sinon une recommandation TMDB d'une série suivie), plus un film « à voir » ; elles changent chaque jour |
 
