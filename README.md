@@ -157,7 +157,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `BUDGET_URL` | (vide) | API de budget-foyer (ex. `http://localhost:8083`) ; vide = pas de section Budget dans le brief |
 | `BRIEF_TIME` | `05:45` | heure de préparation du brief |
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
-| `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies (noms exacts des applis) |
+| `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies ; le nom est retrouvé même écrit autrement (« Paris Saint Germain », « Paris SG » et « PSG » donnent la même équipe : accents, tirets, alias connus, sigle, « FC »/« Club » ignorés, petite faute de frappe ; `app/sources/teams.py`) |
 | `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs et enfant de la page Progrès, à définir sur le serveur |
 | `TMDB_API_KEY` | (vide) | clé API TMDB (v3) ou jeton de lecture (v4) ; vide = recherche films/séries désactivée |
 | `TMDB_LANGUAGE`, `TMDB_REGION` | `fr-FR`, `FR` | langue des fiches, pays des plateformes |

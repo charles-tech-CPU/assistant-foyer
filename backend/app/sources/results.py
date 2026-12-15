@@ -9,6 +9,7 @@ from datetime import date, timedelta
 import httpx
 
 from app.sources import Section, hhmm
+from app.sources.teams import find_team
 
 COMPLETED = "COMPLETED"
 
@@ -27,15 +28,15 @@ class TeamSport:
 def team_lines(client: httpx.Client, sport: TeamSport, followed: list[str], today: date) -> list[str]:
     """Dernier resultat (hier ou avant-hier) et prochain match (aujourd'hui ou demain) de chaque equipe."""
     teams = client.get(f"{sport.base_url}/api/teams").json()
-    by_name = {t["name"].lower(): t["id"] for t in teams}
     lines: list[str] = []
     seen: set[int] = set()
     for name in followed:
-        team_id = by_name.get(name.lower())
-        if team_id is None:
+        # Nom tolerant : "Paris Saint Germain", "Paris SG" ou "PSG" retrouvent la meme equipe.
+        team = find_team(name, teams)
+        if team is None:
             lines.append(f'{sport.label} : equipe introuvable "{name}".')
             continue
-        matches = client.get(f"{sport.base_url}/api/matches", params={"teamId": team_id}).json()
+        matches = client.get(f"{sport.base_url}/api/matches", params={"teamId": team["id"]}).json()
         for m in _recent(matches, today) + _upcoming(matches, today):
             if m["id"] not in seen:
                 seen.add(m["id"])
