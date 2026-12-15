@@ -2,7 +2,10 @@
   <div class="page-head">
     <div>
       <h2>Discuter</h2>
-      <p class="muted">Pose une question sur la journée (agenda, devoirs, résultats…). Le chat repart à zéro chaque matin.</p>
+      <p class="muted">
+        Pose une question sur la journée (agenda, devoirs, résultats…), ou demande de la musique
+        (« mets du Stromae », « trouve l'album Racine carrée »). Le chat repart à zéro chaque matin.
+      </p>
     </div>
   </div>
 
@@ -10,6 +13,19 @@
     <p v-if="loaded && !messages.length && !pending" class="muted">Aucun message aujourd'hui.</p>
     <div v-for="m in messages" :key="m.id" class="bubble" :class="m.role">
       <p>{{ m.content }}</p>
+      <ul v-if="m.music?.length" class="music">
+        <li v-for="r in m.music" :key="r.url">
+          <a :href="r.url" target="_blank" rel="noopener" class="music-card">
+            <img v-if="r.imageUrl" :src="r.imageUrl" :alt="`Pochette : ${r.name}`" :class="r.kind" />
+            <span v-else class="cover" :class="r.kind" aria-hidden="true">♪</span>
+            <span class="music-text">
+              <strong>{{ r.name }}</strong>
+              <span class="muted">{{ r.details }}</span>
+              <span class="open">Ouvrir dans Spotify ↗</span>
+            </span>
+          </a>
+        </li>
+      </ul>
       <span class="muted time">{{ time(m.createdAt) }}</span>
     </div>
     <div v-if="pending" class="bubble user">
@@ -121,6 +137,59 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+/* Resultats Spotify : le lien open.spotify.com ouvre l'appli si elle est installee, sinon le lecteur web. */
+.music {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.music-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.music-card:hover {
+  border-color: var(--primary);
+}
+.music-card img,
+.music-card .cover {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.music-card .artist {
+  border-radius: 50%;
+}
+.music-card .cover {
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  background: var(--surface);
+}
+.music-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.music-text .muted {
+  font-size: 14px;
+}
+.open {
+  font-size: 14px;
+  font-weight: 600;
+  color: #117a3d;
 }
 .time {
   display: block;

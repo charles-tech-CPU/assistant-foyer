@@ -43,6 +43,8 @@ class ChatMessage(Base):
     day: Mapped[date] = mapped_column(Date, index=True)
     role: Mapped[str] = mapped_column(String(10))  # user ou assistant
     content: Mapped[str] = mapped_column(Text)
+    # Donnees affichees avec la reponse, en JSON : {"music": [resultats Spotify]} pour une recherche musicale.
+    data: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 

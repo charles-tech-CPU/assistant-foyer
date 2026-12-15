@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # IGDB : application Twitch (dev.twitch.tv), jeton obtenu par le serveur (OAuth2 client credentials).
     igdb_client_id: str = ""
     igdb_client_secret: str = ""
+    # Spotify (recherche musicale du chat) : application developer.spotify.com, flux "client credentials" ;
+    # vides = recherche musicale desactivee. Le marche sert aux titres disponibles dans ce pays.
+    spotify_client_id: str = ""
+    spotify_client_secret: str = ""
+    spotify_market: str = "FR"
     # Les fiches sont relues chez TMDB/IGDB quand elles ont plus de N jours (prochain episode, plateformes).
     media_refresh_days: int = 7
 

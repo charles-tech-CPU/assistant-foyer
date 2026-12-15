@@ -48,6 +48,16 @@ Les sections ci-dessus restent **100 % basées sur des règles**. Le modèle loc
 - **Intro du brief** : 2-3 phrases rédigées à partir des sections déjà assemblées. Préparée avec le brief de 05:45 ; après **Actualiser** (ou si le brief est fait plus tard), le brief s'affiche tout de suite et l'intro arrive ensuite (`POST /api/brief/today/intro`, environ 1 minute sur le CPU du serveur). Si Ollama ne répond pas, le brief s'affiche sans intro.
 - **Chat** (page **Discuter**) : questions en texte, le brief du jour sert de contexte (le modèle n'appelle pas les autres applis). Tous les messages sont gardés en base (table `chat_message`), mais l'écran et le modèle ne voient que ceux du jour : le chat repart à zéro chaque matin. Une question sans réponse du modèle n'est pas enregistrée.
 
+### Musique dans le chat (Spotify)
+
+Dans **Discuter**, une demande de musique (« mets de la musique de Stromae », « mets du Stromae », « trouve-moi l'album Racine carrée de Stromae », « joue la chanson Formidable », « cherche Alors on danse sur Spotify ») est reconnue **par des règles, sans le modèle** : la réponse est immédiate. Les autres questions partent au modèle comme avant.
+
+- Recherche Spotify de l'artiste, de l'album ou du titre demandé (les trois si la demande est vague), flux **client credentials** : pas de compte utilisateur, `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`.
+- Réponse : nom, détails, pochette, et un lien `open.spotify.com` qui ouvre l'appli Spotify si elle est installée (téléphone, tablette), sinon le lecteur web.
+- Un seul résultat s'il correspond exactement à la demande ; sinon (plusieurs artistes du même nom, demande vague) les 3 meilleurs, au choix.
+- **Pas de lecture à distance** ni de contrôle de lecture (compte gratuit : l'API ne le permet pas).
+- « Mets un minuteur », « lance la machine », « trouve-moi une recette » ne sont pas pris pour de la musique.
+
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Lancer en local
@@ -82,6 +92,8 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `CHILD_NAME` | (vide) | prénom affiché dans le brief pour les devoirs, à définir sur le serveur |
 | `TMDB_API_KEY` | (vide) | clé API TMDB (v3) ou jeton de lecture (v4) ; vide = recherche films/séries désactivée |
 | `TMDB_LANGUAGE`, `TMDB_REGION` | `fr-FR`, `FR` | langue des fiches, pays des plateformes |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | (vide) | application Spotify (developer.spotify.com/dashboard) pour la recherche musicale du chat (client credentials) ; vide = recherche musicale désactivée |
+| `SPOTIFY_MARKET` | `FR` | pays des titres proposés |
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | (vide) | application Twitch (dev.twitch.tv/console) donnant accès à IGDB ; le serveur obtient lui-même le jeton (OAuth2 client credentials) ; vide = jeux désactivés |
 | `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche est relue |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
@@ -119,6 +131,8 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
       TMDB_API_KEY: ${TMDB_API_KEY}   # dans le .env du serveur, jamais dans le depot
       IGDB_CLIENT_ID: ${IGDB_CLIENT_ID}
       IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET}
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET}
 
 volumes:
   assistant-ollama:
@@ -132,4 +146,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises) et la colonne `brief.intro` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), les colonnes `brief.intro` et `chat_message.data` sont créées automatiquement au démarrage du backend sur une base existante.

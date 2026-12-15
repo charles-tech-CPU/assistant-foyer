@@ -39,6 +39,9 @@ def _add_missing_columns(engine: Engine) -> None:
     if "intro" not in columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE brief ADD COLUMN intro TEXT"))
+    if "data" not in {c["name"] for c in inspect(engine).get_columns("chat_message")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE chat_message ADD COLUMN data TEXT"))
     # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.
     if inspect(engine).has_table("film_swipe"):
         with engine.begin() as conn:
