@@ -43,6 +43,11 @@ class Week:
         return Week.of(self.start - timedelta(days=7))
 
 
+def _plural(count: int, word: str) -> str:
+    """'1 partie', '3 parties' (le pluriel se fait avec un s pour les mots utilises ici)."""
+    return f"{count} {word}{'s' if count > 1 else ''}"
+
+
 def _day(d: date) -> str:
     return f"{DAYS[d.weekday()]} {d.day}"
 
@@ -94,31 +99,33 @@ def pokemon(session: Session, person: int, week: Week, today: date) -> dict:
     rounds = _rounds(session, person, week)
     points = sum(r.points for r in rounds)
     previous = sum(r.points for r in _rounds(session, person, week.previous()))
-    lines = []
-    for key, mode in MODES.items():
-        played = [r for r in rounds if r.mode == key]
-        if played:
-            total = sum(r.points for r in played)
-            best = max(r.points for r in played)
-            lines.append(
-                f"{mode['label']} : {len(played)} partie{'s' if len(played) > 1 else ''}, "
-                f"{total} point{'s' if total > 1 else ''} (meilleure partie : {best})"
-            )
-    if not rounds:
-        summary = "Pas de quiz Pokémon cette semaine."
-    else:
-        summary = f"{len(rounds)} partie{'s' if len(rounds) > 1 else ''}, {points} point{'s' if points > 1 else ''}"
-        if previous or points:
-            diff = points - previous
-            summary += f" ({'+' if diff >= 0 else ''}{diff} par rapport à la semaine d'avant)"
+    lines = [_mode_line(mode["label"], [r for r in rounds if r.mode == key]) for key, mode in MODES.items()]
     return {
         "key": "pokemon",
         "title": "Quiz Pokémon",
         "icon": "⚡",
-        "summary": summary,
+        "summary": _pokemon_summary(len(rounds), points, previous),
         "stats": {"played": len(rounds), "points": points, "previousPoints": previous},
-        "lines": lines,
+        "lines": [line for line in lines if line],
     }
+
+
+def _mode_line(label: str, played: list[QuizRound]) -> str | None:
+    if not played:
+        return None
+    total = sum(r.points for r in played)
+    best = max(r.points for r in played)
+    return f"{label} : {_plural(len(played), 'partie')}, {_plural(total, 'point')} (meilleure partie : {best})"
+
+
+def _pokemon_summary(played: int, points: int, previous: int) -> str:
+    if not played:
+        return "Pas de quiz Pokémon cette semaine."
+    summary = f"{_plural(played, 'partie')}, {_plural(points, 'point')}"
+    if previous or points:
+        diff = points - previous
+        summary += f" ({'+' if diff >= 0 else ''}{diff} par rapport à la semaine d'avant)"
+    return summary
 
 
 # Rubriques du resume, dans l'ordre d'affichage : (session, personne, semaine, aujourd'hui) -> rubrique.

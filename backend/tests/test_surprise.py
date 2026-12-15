@@ -63,7 +63,8 @@ def test_recette_puis_relance_sans_la_meme(client, mock_http):
 
     ideas = surprise._recipes(httpx.Client(), surprise_settings(client))
     assert [i["key"] for i in ideas] == ["recette:perso:3", "recette:perso:1", "recette:mealdb:52772"]
-    assert ideas[2]["link"] == APP and ideas[2]["subtitle"] == "Recette favorite"
+    assert ideas[2]["link"] == APP
+    assert ideas[2]["subtitle"] == "Recette favorite"
 
 
 def surprise_settings(client):

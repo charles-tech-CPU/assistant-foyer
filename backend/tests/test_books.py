@@ -86,7 +86,8 @@ def test_ajout_manuel_ou_open_library_en_panne(client, mock_http, settings):
 
     r = client.post("/api/books", json={"person": ME, "title": "Carnet de famille"})
     assert r.status_code == 201
-    assert r.json()["coverUrl"] is None and r.json()["author"] is None
+    assert r.json()["coverUrl"] is None
+    assert r.json()["author"] is None
 
     calls = route.call_count
     r = client.post(

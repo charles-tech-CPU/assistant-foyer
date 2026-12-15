@@ -150,7 +150,9 @@ async function save(book, onDone) {
   try {
     const added = await api.addBook({ person: personId.value, ...book })
     onDone(added)
-    status.value === added.status ? await load() : (status.value = added.status)
+    // Autre onglet : le changer recharge la liste (watch) ; meme onglet : on recharge.
+    if (status.value === added.status) await load()
+    else status.value = added.status
   } catch (e) {
     searchError.value = errorMessage(e, "Impossible d'ajouter ce livre.")
   } finally {

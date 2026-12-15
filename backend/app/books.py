@@ -13,10 +13,11 @@ SEARCH_LIMIT = 8
 
 def _result(doc: dict) -> dict:
     cover = doc.get("cover_i")
+    authors = list(doc.get("author_name") or [])
     return {
         "olKey": doc.get("key"),
         "title": doc.get("title") or "",
-        "author": ", ".join((doc.get("author_name") or [])[:2]) or None,
+        "author": ", ".join(authors[:2]) if authors else None,
         "year": doc.get("first_publish_year"),
         "coverUrl": COVERS.format(cover) if cover else None,
     }
