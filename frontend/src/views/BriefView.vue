@@ -133,7 +133,8 @@ const regenerate = () => run(api.regenerateBrief)
 const reload = () => run(api.getBrief)
 
 onMounted(() => {
-  run(api.getBrief)
+  // run() affiche lui-meme les erreurs : rien a attendre ici.
+  void run(api.getBrief)
   // Pour le bouton "A voir" : la personne choisie sur cet appareil (sinon la premiere du foyer).
   loadPersons().catch(() => {})
 })

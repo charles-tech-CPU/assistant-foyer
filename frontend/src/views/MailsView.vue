@@ -153,7 +153,7 @@ async function decide(mail, action) {
   try {
     const done = await action()
     pending.value = pending.value.filter(m => m.id !== mail.id)
-    if (done.label && !labels.value.includes(done.label)) labels.value = [...labels.value, done.label].sort()
+    if (done.label && !labels.value.includes(done.label)) labels.value = [...labels.value, done.label].sort((a, b) => a.localeCompare(b, 'fr'))
     if (state.value) state.value.pending = pending.value.length
   } catch (e) {
     error.value = errorMessage(e, "Impossible d'enregistrer ce choix.")
@@ -163,9 +163,9 @@ async function decide(mail, action) {
   }
 }
 
-const file = (mail, label) => {
+async function file(mail, label) {
   const name = (label || '').trim()
-  if (name) decide(mail, () => api.fileMail(mail.id, name))
+  if (name) await decide(mail, () => api.fileMail(mail.id, name))
 }
 const leave = mail => decide(mail, () => api.leaveMail(mail.id))
 
