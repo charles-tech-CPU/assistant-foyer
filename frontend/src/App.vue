@@ -40,7 +40,8 @@ const PAGES = [
   { to: '/discuter', label: 'Discuter', icon: '💬', color: '#0ea5e9' },
   { to: '/pokemon', label: 'Pokémon', icon: '⚡', color: '#eab308' },
   { to: '/apprendre', label: 'Apprendre', icon: '🎓', color: '#6366f1' },
-  { to: '/progres', label: 'Progrès', icon: '📈', color: '#14b8a6' }
+  { to: '/progres', label: 'Progrès', icon: '📈', color: '#14b8a6' },
+  { to: '/mails', label: 'Mails', icon: '📧', color: '#db2777' }
 ]
 
 const route = useRoute()

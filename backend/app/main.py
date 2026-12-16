@@ -8,6 +8,7 @@ from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import gmail as gmail_sort
 from app.config import Settings, get_settings
 from app.db import init_engine, new_session
 from app.media import library
@@ -17,6 +18,7 @@ from app.routers import (
     calendar,
     chat,
     child_learning,
+    gmail,
     homework,
     jobsearch,
     learning,
@@ -38,6 +40,10 @@ def tidy_media(settings: Settings) -> None:
 def create_app(settings: Settings | None = None, scheduler: bool = True) -> FastAPI:
     """Fabrique de l'appli : uvicorn app.main:create_app --factory."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s")
+    # Le retour OAuth de Google porte un code a usage unique dans l'adresse : jamais en clair dans les journaux.
+    access_log = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, gmail_sort.RedactOAuthQuery) for f in access_log.filters):
+        access_log.addFilter(gmail_sort.RedactOAuthQuery())
     settings = settings or get_settings()
     init_engine(settings.database_url)
     tidy_media(settings)
@@ -70,6 +76,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     app.include_router(progress.router)
     app.include_router(calendar.router)
     app.include_router(jobsearch.router)
+    app.include_router(gmail.router)
 
     @app.get("/api/health")
     def health() -> dict:

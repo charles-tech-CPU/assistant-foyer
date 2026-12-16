@@ -1,0 +1,222 @@
+<template>
+  <div class="page-head">
+    <h2>Mails</h2>
+    <div v-if="state?.connected" class="actions">
+      <button type="button" class="secondary" :disabled="sorting" @click="sort">
+        {{ sorting ? 'Tri en cours… (quelques minutes)' : 'Trier maintenant' }}
+      </button>
+    </div>
+  </div>
+  <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
+
+  <!-- Connexion -->
+  <section class="card block" aria-label="Connexion Gmail">
+    <h3>Connexion Gmail</h3>
+    <p v-if="!state" class="muted">Chargement…</p>
+    <p v-else-if="!state.configured" class="muted">
+      Non configuré : GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET et GMAIL_REDIRECT_URI ne sont pas définis sur le serveur.
+    </p>
+    <template v-else>
+      <p>
+        <span class="dot" :class="state.connected ? 'on' : 'off'" aria-hidden="true"></span>
+        <strong>{{ state.connected ? 'Connecté' : 'Non connecté' }}</strong>
+        <span v-if="state.connected && state.email" class="muted"> · {{ state.email }}</span>
+        <span v-if="state.connected && state.connectedAt" class="muted"> · depuis le {{ when(state.connectedAt) }}</span>
+      </p>
+      <p v-if="state.error" class="error">{{ state.error }}</p>
+      <p v-if="!state.aiEnabled" class="muted">Le modèle local (Ollama) n'est pas configuré : pas de tri automatique.</p>
+      <p v-if="state.lastRun && state.lastReport" class="muted">
+        Dernier tri le {{ when(state.lastRun) }} : {{ state.lastReport.classified }} rangé(s),
+        {{ state.lastReport.pending }} à valider<template v-if="state.lastReport.error"> · {{ state.lastReport.error }}</template>
+      </p>
+      <div class="row">
+        <a v-if="!state.connected" class="button-link" :href="connectUrl">Connecter Gmail</a>
+        <button v-else type="button" class="danger small" @click="disconnect">Déconnecter</button>
+      </div>
+    </template>
+  </section>
+
+  <!-- Mails a valider -->
+  <section v-if="state?.configured" aria-label="Mails à valider">
+    <h3>À valider <span class="muted">({{ pending.length }})</span></h3>
+    <p v-if="loaded && !pending.length" class="muted">Aucun mail en attente.</p>
+    <datalist id="gmail-labels">
+      <option v-for="name in labels" :key="name" :value="name"></option>
+    </datalist>
+    <ul class="mails">
+      <li v-for="m in pending" :key="m.id" class="card mail">
+        <div class="top">
+          <strong :title="m.sender">{{ m.senderName }}</strong>
+          <span v-if="m.receivedAt" class="muted">{{ when(m.receivedAt) }}</span>
+        </div>
+        <p class="subject">{{ m.subject }}</p>
+        <p v-if="m.snippet" class="snippet muted">{{ m.snippet }}</p>
+        <p class="why muted">
+          <template v-if="m.suggestions.length">{{ m.suggestions.length > 1 ? 'Suggestions' : 'Suggestion' }} de l'IA</template>
+          <template v-else>Pas de suggestion de l'IA</template>
+          <template v-if="m.reason"> · {{ m.reason }}</template>
+        </p>
+        <div class="choices" role="group" :aria-label="`Ranger « ${m.subject} »`">
+          <button
+            v-for="s in m.suggestions"
+            :key="s"
+            type="button"
+            class="secondary chip"
+            :disabled="busy === m.id"
+            @click="file(m, s)"
+          >
+            🏷️ {{ s }}{{ labels.includes(s) ? '' : ' (nouvelle)' }}
+          </button>
+        </div>
+        <form class="custom" @submit.prevent="file(m, typed[m.id])">
+          <label class="sr-only" :for="`label-${m.id}`">Autre étiquette</label>
+          <input
+            :id="`label-${m.id}`"
+            v-model="typed[m.id]"
+            list="gmail-labels"
+            maxlength="40"
+            placeholder="Autre étiquette (existante ou nouvelle)"
+          />
+          <button type="submit" class="secondary" :disabled="busy === m.id || !(typed[m.id] || '').trim()">Ranger</button>
+          <button type="button" class="secondary" :disabled="busy === m.id" @click="leave(m)">Laisser tel quel</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+</template>
+
+<script setup>
+// Tri des mails Gmail : connexion (OAuth), tri du matin (ou a la demande) et mails que l'IA n'a pas ose ranger.
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import api, { errorMessage } from '../services/api'
+
+const RESULTS = {
+  connecte: 'Gmail est connecté.',
+  refuse: "Connexion annulée : l'autorisation n'a pas été donnée.",
+  erreur: 'La connexion à Gmail a échoué. Réessaie.'
+}
+
+const route = useRoute()
+const router = useRouter()
+const state = ref(null)
+const pending = ref([])
+const labels = ref([])
+const typed = reactive({})
+const loaded = ref(false)
+const sorting = ref(false)
+const busy = ref(null)
+const error = ref('')
+const notice = ref('')
+
+const connectUrl = computed(() => api.gmailConnectUrl(`${window.location.origin}/mails`))
+
+function when(iso) {
+  const d = new Date(iso)
+  return `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${iso.slice(11, 16).replace(':', 'h')}`
+}
+
+async function load() {
+  error.value = ''
+  try {
+    state.value = await api.getGmailStatus()
+    if (state.value.configured) pending.value = await api.getPendingMails()
+    // Les etiquettes ne servent qu'a valider : pas d'erreur bloquante si Gmail ne repond pas.
+    labels.value = state.value.connected ? await api.getGmailLabels().catch(() => []) : []
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible de charger la page.')
+  } finally {
+    loaded.value = true
+  }
+}
+
+async function sort() {
+  sorting.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const report = await api.sortMails()
+    if (report.error) error.value = report.error
+    notice.value = `${report.seen} mail(s) lu(s) : ${report.classified} rangé(s), ${report.pending} à valider.`
+    await load()
+  } catch (e) {
+    error.value = errorMessage(e, 'Tri impossible pour le moment.')
+  } finally {
+    sorting.value = false
+  }
+}
+
+async function decide(mail, action) {
+  busy.value = mail.id
+  error.value = ''
+  try {
+    const done = await action()
+    pending.value = pending.value.filter(m => m.id !== mail.id)
+    if (done.label && !labels.value.includes(done.label)) labels.value = [...labels.value, done.label].sort()
+    if (state.value) state.value.pending = pending.value.length
+  } catch (e) {
+    error.value = errorMessage(e, "Impossible d'enregistrer ce choix.")
+    if (e.response?.status === 409) await load()
+  } finally {
+    busy.value = null
+  }
+}
+
+const file = (mail, label) => {
+  const name = (label || '').trim()
+  if (name) decide(mail, () => api.fileMail(mail.id, name))
+}
+const leave = mail => decide(mail, () => api.leaveMail(mail.id))
+
+async function disconnect() {
+  try {
+    await api.disconnectGmail()
+    await load()
+  } catch (e) {
+    error.value = errorMessage(e, 'Déconnexion impossible pour le moment.')
+  }
+}
+
+onMounted(async () => {
+  // Retour de Google : ?gmail=connecte|refuse|erreur, retire de l'adresse ensuite.
+  const result = route.query.gmail
+  if (result) router.replace({ path: '/mails' })
+  await load()
+  // Apres load(), qui efface les erreurs precedentes.
+  if (result === 'connecte') notice.value = RESULTS.connecte
+  else if (result) error.value = RESULTS[result] ?? RESULTS.erreur
+})
+</script>
+
+<style scoped>
+.block { margin: 12px 0 20px; }
+.block h3 { margin: 0 0 8px; }
+.block p { margin: 6px 0; }
+.row { margin-top: 10px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.dot.on { background: var(--success); }
+.dot.off { background: #9ca3af; }
+.notice { padding: 10px 14px; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.button-link {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+button.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+.mails { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.mail p { margin: 6px 0; }
+.top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.subject { font-weight: 600; }
+.snippet { font-size: 14px; line-height: 1.4; }
+.why { font-size: 13px; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip { min-height: 34px; padding: 4px 12px; font-size: 14px; border-radius: 999px; }
+.custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.custom input { flex: 1 1 220px; }
+.custom button { flex: 0 0 auto; min-height: 40px; padding: 6px 12px; font-size: 14px; }
+</style>

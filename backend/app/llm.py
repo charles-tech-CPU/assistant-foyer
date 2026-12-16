@@ -37,20 +37,31 @@ def enabled(settings: Settings) -> bool:
     return bool(settings.ollama_url.strip())
 
 
-def chat(client: httpx.Client, settings: Settings, messages: list[dict], max_tokens: int = 400) -> str:
-    """Un echange complet (sans streaming) avec Ollama ; leve LlmUnavailableError en cas de souci."""
+def chat(
+    client: httpx.Client,
+    settings: Settings,
+    messages: list[dict],
+    max_tokens: int = 400,
+    temperature: float = 0.4,
+    json_format: bool = False,
+) -> str:
+    """
+    Un echange complet (sans streaming) avec Ollama ; leve LlmUnavailableError en cas de souci.
+    json_format : Ollama contraint la reponse a du JSON valide (classement des mails).
+    """
     if not enabled(settings):
         raise LlmUnavailableError("Modele de langage non configure")
     try:
+        payload = {
+            "model": settings.ollama_model,
+            "messages": messages,
+            "stream": False,
+            "options": {"temperature": temperature, "num_predict": max_tokens},
+        }
+        if json_format:
+            payload["format"] = "json"
         response = client.post(
-            f"{settings.ollama_url.rstrip('/')}/api/chat",
-            json={
-                "model": settings.ollama_model,
-                "messages": messages,
-                "stream": False,
-                "options": {"temperature": 0.4, "num_predict": max_tokens},
-            },
-            timeout=settings.ollama_timeout_seconds,
+            f"{settings.ollama_url.rstrip('/')}/api/chat", json=payload, timeout=settings.ollama_timeout_seconds
         )
         response.raise_for_status()
         text = response.json()["message"]["content"].strip()

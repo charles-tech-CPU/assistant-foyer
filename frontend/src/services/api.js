@@ -118,6 +118,18 @@ export default {
     }).then(data),
   cvUrl: () => `${BASE_URL}/jobsearch/cv`,
 
+  // Tri des mails Gmail : connexion OAuth (navigation complete vers Google), tri, mails a valider
+  getGmailStatus: () => client.get('/gmail/status').then(data),
+  gmailConnectUrl: returnTo => `${BASE_URL}/gmail/oauth/start?${new URLSearchParams({ returnTo })}`,
+  disconnectGmail: () => client.delete('/gmail/connection'),
+  // Plusieurs minutes possibles (le modele local lit chaque mail)
+  sortMails: () => client.post('/gmail/sort').then(data),
+  getGmailLabels: () => client.get('/gmail/labels').then(data),
+  getPendingMails: () => client.get('/gmail/pending').then(data),
+  // label : etiquette existante ou nouvelle (creee) ; leave : laisser le mail tel quel
+  fileMail: (id, label) => client.post(`/gmail/pending/${id}`, { action: 'label', label }).then(data),
+  leaveMail: id => client.post(`/gmail/pending/${id}`, { action: 'leave' }).then(data),
+
   getWeeklyProgress: week => client.get('/progress/weekly', { params: { week } }).then(data)
 }
 

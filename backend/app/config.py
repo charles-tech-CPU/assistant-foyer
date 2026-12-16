@@ -78,6 +78,18 @@ class Settings(BaseSettings):
     # Prenom affiche sur la page (defini sur le serveur, jamais dans le depot public).
     jobsearch_person_name: str = ""
 
+    # Tri des mails Gmail (un seul compte, connecte depuis la page Mails) : application OAuth "Web" de Google Cloud.
+    # Vides = fonctionnalite non configuree. L'adresse de retour doit etre declaree telle quelle chez Google.
+    gmail_client_id: str = ""
+    gmail_client_secret: str = ""
+    gmail_redirect_uri: str = ""
+    # Tri du matin, avant le brief (le modele local met ~15-30 s par mail sur le CPU du serveur).
+    gmail_sort_time: str = "05:15"
+    gmail_max_per_run: int = 30
+    # Confiance minimale (0-100, donnee par le modele) pour classer sans demander : etiquette existante / nouvelle.
+    gmail_auto_confidence: int = 80
+    gmail_auto_confidence_new_label: int = 90
+
     @property
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)

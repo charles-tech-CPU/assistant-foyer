@@ -11,6 +11,7 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`), avec le programme concret du jour (thème et exercices, `WEEK_PLAN` dans `app/sources/sport.py`) |
 | Devoirs de l'enfant (en retard, aujourd'hui, demain, puis le reste de la semaine) | saisis dans l'appli (page **Devoirs**) |
 | Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie au-delà de son budget ce mois-ci, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts), si `BUDGET_URL` est défini |
+| Mails : mails rangés aujourd'hui (expéditeur : objet → étiquette), nouvelles étiquettes créées, nombre de mails à valider ; section absente si Gmail n'est pas configuré et connecté | tri Gmail du matin (voir **Tri des mails Gmail**), lu dans la base locale |
 | Résultats à checker | foot-results et lol-results (équipes suivies : dernier résultat des 7 derniers jours et prochain match programmé, quelle que soit sa date ; toutes les fiches d'un club en double sont lues), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
 | À regarder ce soir | une série **déjà commencée** (prochain épisode à voir, pour qui, plateforme) et une série **à découvrir** (« à voir » que personne n'a commencée, avec genres, plateforme et résumé ; sinon une recommandation TMDB d'une série suivie), plus un film (« à voir » de quelqu'un, sinon une recommandation TMDB d'un film vu) avec un bouton **+ À voir** qui l'ajoute à la liste « à voir » des films de la personne choisie ; elles changent chaque jour |
@@ -193,6 +194,34 @@ d'emploi tenue ailleurs, dans un Google Sheet **publié en CSV** (lecture seule)
 
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
+## Tri des mails Gmail
+
+Onglet **Mails** : un seul compte Gmail (scope `gmail.modify`), connecté une fois avec le bouton **Connecter Gmail**.
+
+- **Connexion OAuth** : `GET /api/gmail/oauth/start` redirige vers Google (`access_type=offline`, `prompt=consent` :
+  Google renvoie toujours un refresh token) ; `GET /api/gmail/oauth/callback` vérifie le `state` (usage unique,
+  10 min), échange le code et garde le refresh token en base (table `gmail_account`). Ni le token ni le code
+  n'apparaissent dans les journaux (le code et le state sont masqués dans les journaux d'accès d'uvicorn).
+  Autorisation expirée ou retirée (`invalid_grant`) : la page et le brief demandent de reconnecter.
+- **Chaque matin à `GMAIL_SORT_TIME` (05:15)**, avant le brief : mails de la boîte de réception non lus, OU marqués
+  importants, OU reçus depuis minuit (`in:inbox (is:unread OR is:important OR after:<minuit>)`), au plus
+  `GMAIL_MAX_PER_RUN` ; un mail déjà vu (table `gmail_mail`) n'est jamais retraité. Bouton **Trier maintenant**.
+- **Classement** : le modèle local reçoit les étiquettes existantes, l'expéditeur, l'objet, un extrait du corps
+  (texte, ou HTML sans balises, 1 200 caractères) et les étiquettes déjà données à cet expéditeur ; il répond en JSON
+  (étiquette existante ou nouvelle, confiance 0-100, autres pistes). Classement automatique (étiquette appliquée,
+  créée si besoin, mail archivé et marqué lu) **seulement si** : la confiance atteint `GMAIL_AUTO_CONFIDENCE` (80)
+  pour une étiquette existante, `GMAIL_AUTO_CONFIDENCE_NEW_LABEL` (90) pour une nouvelle, **et** l'étiquette ne
+  contredit pas celle choisie à la main pour un mail du même expéditeur. Sinon le mail va dans **À valider**, avec
+  les suggestions et la raison. Si le modèle ou Gmail ne répond pas pour un mail, il n'est pas enregistré : repris au
+  tri suivant.
+- **À valider** : une suggestion en un clic, une autre étiquette (existante ou nouvelle, saisie avec complétion), ou
+  **Laisser tel quel** (rien n'est touché dans Gmail, le mail n'est plus proposé).
+
+Mise en place : Google Cloud Console → API Gmail activée, écran de consentement (application « externe » en mode
+test avec son adresse en utilisateur test : dans ce mode Google **expire le refresh token au bout de 7 jours** ; le
+publier évite de reconnecter chaque semaine), identifiant OAuth « Application Web » avec `GMAIL_REDIRECT_URI` en URI
+de redirection autorisée, exactement. Cette adresse doit arriver au backend.
+
 ## Lancer en local
 
 ```bash
@@ -236,6 +265,11 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `JOBSEARCH_REFRESH_HOURS` | `6` | intervalle de relecture du Sheet |
 | `JOBSEARCH_DIR` | (dossier de la base, `/data` en prod) | où ranger le CV |
 | `JOBSEARCH_PERSON_NAME` | (vide) | prénom affiché sur la page (« CV de … »), à définir sur le serveur |
+| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | (vide) | identifiant OAuth « Application Web » de Google Cloud ; vides = tri des mails non configuré |
+| `GMAIL_REDIRECT_URI` | (vide) | adresse de retour OAuth, déclarée telle quelle chez Google (ex. `https://serveur-foyer.tail0af124.ts.net:8389/api/gmail/oauth/callback`) |
+| `GMAIL_SORT_TIME` | `05:15` | tri automatique du matin (avant `BRIEF_TIME`) |
+| `GMAIL_MAX_PER_RUN` | `30` | mails traités au plus par tri (~15-30 s chacun pour le modèle sur le CPU) ; les suivants au tri d'après |
+| `GMAIL_AUTO_CONFIDENCE`, `GMAIL_AUTO_CONFIDENCE_NEW_LABEL` | `80`, `90` | confiance minimale (0-100) pour ranger sans demander, dans une étiquette existante / nouvelle |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
 | `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
 | `OLLAMA_TIMEOUT_SECONDS` | `180` | au-delà, pas d'intro / le chat répond « indisponible » |
@@ -273,6 +307,9 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
       IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET}
       SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID}
       SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET}
+      GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID}
+      GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET}
+      GMAIL_REDIRECT_URI: ${GMAIL_REDIRECT_URI}
 
 volumes:
   assistant-ollama:
@@ -286,4 +323,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, les colonnes `brief.intro`, `chat_message.data` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, `gmail_account`, `gmail_mail`, les colonnes `brief.intro`, `chat_message.data` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.

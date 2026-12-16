@@ -8,6 +8,7 @@ import JobSearchView from '../views/JobSearchView.vue'
 import LearningSubjectView from '../views/LearningSubjectView.vue'
 import LearningView from '../views/LearningView.vue'
 import LessonView from '../views/LessonView.vue'
+import MailsView from '../views/MailsView.vue'
 import MediaView from '../views/MediaView.vue'
 import PokemonView from '../views/PokemonView.vue'
 import ProgressView from '../views/ProgressView.vue'
@@ -29,6 +30,7 @@ export default createRouter({
     { path: '/apprendre/:subjectKey', component: LearningSubjectView, props: true },
     { path: '/apprendre/:subjectKey/:lessonKey', component: LessonView, props: true },
     { path: '/progres', component: ProgressView },
+    { path: '/mails', component: MailsView },
     // Page discrete (hors navigation) : acces par la petite icone en bas de page
     { path: '/emploi', component: JobSearchView }
   ]

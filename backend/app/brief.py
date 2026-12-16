@@ -11,7 +11,7 @@ from datetime import date, datetime
 import httpx
 from sqlalchemy.orm import Session
 
-from app import llm
+from app import gmail, llm
 from app.config import Settings
 from app.models import Brief
 from app.sources import MONTHS, Section
@@ -78,13 +78,18 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
             persons = {}
         return watch_section(session, today, persons)
 
-    # TODO etape suivante : resume des mails importants (Gmail, lecture seule) une fois l'OAuth fait.
+    def mails() -> list[Section]:
+        """Resume du tri du matin (base locale) ; absent si Gmail n'est pas configure et connecte."""
+        section = gmail.mail_section(session, settings, now)
+        return [section] if section else []
+
     return [
         safe("agenda", "Agenda du jour", "📅", lambda: agenda_section(client, settings.calendar_url, now)),
         *birthdays(),
         sport_section(now, settings.sport_weekday_time, settings.sport_weekend_label),
         homework_section(session, today, settings.child_name),
         *budget(),
+        *mails(),
         safe("results", "Resultats a checker", "🏆", results),
         safe("camera", "Camera (hier)", "📷", lambda: camera_section(client, settings.camera_url, now)),
         watch(),

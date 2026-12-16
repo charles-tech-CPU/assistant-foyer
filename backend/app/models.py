@@ -292,3 +292,47 @@ class ChildAttempt(Base):
     given: Mapped[str] = mapped_column(String(300), default="")
     correct: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class GmailAccount(Base):
+    """
+    Le compte Gmail connecte (un seul : id 1). Le refresh token est garde ici, jamais ecrit dans les journaux ;
+    last_error : l'autorisation a expire ou a ete retiree (il faut reconnecter).
+    """
+
+    __tablename__ = "gmail_account"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(200), nullable=True)
+    refresh_token: Mapped[str] = mapped_column(Text)
+    connected_at: Mapped[datetime] = mapped_column(DateTime)
+    last_error: Mapped[str] = mapped_column(String(300), nullable=True)
+
+
+class GmailMail(Base):
+    """
+    Un mail deja vu par le tri (il n'est jamais retraite). status : AUTO (classe par l'IA), ATTENTE (a valider),
+    VALIDE (etiquette choisie a la main), LAISSE (laisse tel quel dans la boite de reception).
+    suggestions : propositions de l'IA en JSON (liste de noms d'etiquettes).
+    """
+
+    __tablename__ = "gmail_mail"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[str] = mapped_column(String(40), unique=True)
+    thread_id: Mapped[str] = mapped_column(String(40), nullable=True)
+    sender: Mapped[str] = mapped_column(String(300))
+    sender_email: Mapped[str] = mapped_column(String(200), index=True)
+    subject: Mapped[str] = mapped_column(String(500))
+    snippet: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), index=True)
+    label: Mapped[str] = mapped_column(String(200), nullable=True)
+    # L'etiquette a ete creee pour ce mail (resume du brief : "nouvelles etiquettes").
+    label_created: Mapped[bool] = mapped_column(Boolean, default=False)
+    confidence: Mapped[int] = mapped_column(Integer, nullable=True)
+    suggestions: Mapped[str] = mapped_column(Text, default="[]")
+    # Pourquoi le mail attend une validation (confiance trop basse, desaccord avec un choix manuel...).
+    reason: Mapped[str] = mapped_column(String(300), nullable=True)
+    processed_at: Mapped[datetime] = mapped_column(DateTime)
+    classified_at: Mapped[datetime] = mapped_column(DateTime, nullable=True, index=True)

@@ -1,6 +1,7 @@
 """
 Taches du matin (APScheduler, dans le processus du backend) : relecture des fiches TMDB/IGDB suivies
-(MEDIA_REFRESH_TIME, 05:00), puis preparation du brief (BRIEF_TIME, 05:45).
+(MEDIA_REFRESH_TIME, 05:00), tri des mails Gmail s'il est configure (GMAIL_SORT_TIME, 05:15), puis preparation
+du brief (BRIEF_TIME, 05:45), qui resume le tri.
 """
 
 import logging
@@ -12,7 +13,7 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from app import brief as briefs
-from app import jobsearch
+from app import gmail, jobsearch
 from app.config import Settings
 from app.db import new_session
 from app.media import library
@@ -42,6 +43,15 @@ def sync_jobsearch(settings: Settings) -> None:
         LOG.info("Recherche d'emploi : %s", jobsearch.sync(session, client, settings, now))
 
 
+def sort_mails(settings: Settings) -> None:
+    now = datetime.now(settings.zone)
+    with new_session() as session, httpx.Client(timeout=settings.http_timeout_seconds) as client:
+        try:
+            LOG.info("Tri Gmail : %s", gmail.sort_mails(session, client, settings, now))
+        except gmail.AlreadyRunningError:
+            LOG.info("Tri Gmail deja en cours")
+
+
 def start_scheduler(settings: Settings) -> BackgroundScheduler:
     hours, minutes = (int(x) for x in settings.brief_time.split(":"))
     scheduler = BackgroundScheduler(timezone=settings.zone)
@@ -53,6 +63,15 @@ def start_scheduler(settings: Settings) -> BackgroundScheduler:
         id="media",
         misfire_grace_time=3600,
     )
+    if gmail.configured(settings):
+        mail_hours, mail_minutes = (int(x) for x in settings.gmail_sort_time.split(":"))
+        scheduler.add_job(
+            sort_mails,
+            CronTrigger(hour=mail_hours, minute=mail_minutes, timezone=settings.zone),
+            args=[settings],
+            id="gmail",
+            misfire_grace_time=3600,
+        )
     scheduler.add_job(
         prepare_brief,
         CronTrigger(hour=hours, minute=minutes, timezone=settings.zone),
