@@ -10,6 +10,19 @@
   <p v-if="notice" class="notice" role="status">{{ notice }}</p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+  <!-- Detail du tri qui vient d'etre lance -->
+  <section v-if="lastSort?.length" class="card block" aria-label="Détail du tri">
+    <h3>Ce tri</h3>
+    <ul class="log">
+      <li v-for="m in lastSort" :key="m.id">
+        <strong :title="m.sender">{{ m.senderName }}</strong> : {{ m.subject }}
+        <span class="arrow" aria-hidden="true">→</span>
+        <span v-if="m.status === 'AUTO'" class="tag">🏷️ {{ m.label }}<template v-if="m.labelCreated"> (nouvelle)</template></span>
+        <span v-else class="muted">à valider</span>
+      </li>
+    </ul>
+  </section>
+
   <!-- Connexion -->
   <section class="card block" aria-label="Connexion Gmail">
     <h3>Connexion Gmail</h3>
@@ -84,6 +97,32 @@
       </li>
     </ul>
   </section>
+
+  <!-- Historique des mails ranges -->
+  <section v-if="state?.configured" class="history" aria-label="Historique des mails rangés">
+    <h3>Historique <span class="muted">({{ history.total }})</span></h3>
+    <form class="search" role="search" @submit.prevent="loadHistory()">
+      <label class="sr-only" for="history-search">Rechercher</label>
+      <input id="history-search" v-model="search" type="search" placeholder="Expéditeur, objet ou étiquette" />
+      <button type="submit" class="secondary">Rechercher</button>
+    </form>
+    <p v-if="historyLoaded && !history.items.length" class="muted">
+      {{ searched ? 'Aucun mail ne correspond.' : 'Aucun mail rangé pour le moment.' }}
+    </p>
+    <ul v-if="history.items.length" class="log card">
+      <li v-for="m in history.items" :key="m.id">
+        <span class="muted date">{{ when(m.classifiedAt || m.processedAt) }}</span>
+        <strong :title="m.sender">{{ m.senderName }}</strong> : {{ m.subject }}
+        <span class="arrow" aria-hidden="true">→</span>
+        <span v-if="m.label" class="tag">🏷️ {{ m.label }}</span>
+        <span v-else class="muted">laissé tel quel</span>
+        <span v-if="m.status === 'VALIDE'" class="muted"> (à la main)</span>
+      </li>
+    </ul>
+    <button v-if="history.items.length < history.total" type="button" class="secondary" @click="loadHistory(true)">
+      Voir plus
+    </button>
+  </section>
 </template>
 
 <script setup>
@@ -109,6 +148,12 @@ const sorting = ref(false)
 const busy = ref(null)
 const error = ref('')
 const notice = ref('')
+const lastSort = ref(null)
+const history = ref({ total: 0, items: [] })
+const historyLoaded = ref(false)
+const search = ref('')
+const searched = ref('')
+const HISTORY_PAGE = 50
 
 const connectUrl = computed(() => api.gmailConnectUrl(`${window.location.origin}/mails`))
 
@@ -121,13 +166,31 @@ async function load() {
   error.value = ''
   try {
     state.value = await api.getGmailStatus()
-    if (state.value.configured) pending.value = await api.getPendingMails()
+    if (state.value.configured) {
+      pending.value = await api.getPendingMails()
+      await loadHistory()
+    }
     // Les etiquettes ne servent qu'a valider : pas d'erreur bloquante si Gmail ne repond pas.
     labels.value = state.value.connected ? await api.getGmailLabels().catch(() => []) : []
   } catch (e) {
     error.value = errorMessage(e, 'Impossible de charger la page.')
   } finally {
     loaded.value = true
+  }
+}
+
+// more : page suivante de la meme recherche ; sinon nouvelle recherche (texte du champ).
+async function loadHistory(more = false) {
+  if (!more) searched.value = search.value.trim()
+  try {
+    const params = { limit: HISTORY_PAGE, offset: more ? history.value.items.length : 0 }
+    if (searched.value) params.q = searched.value
+    const page = await api.getMailHistory(params)
+    history.value = more ? { total: page.total, items: [...history.value.items, ...page.items] } : page
+  } catch (e) {
+    error.value = errorMessage(e, "Impossible de charger l'historique.")
+  } finally {
+    historyLoaded.value = true
   }
 }
 
@@ -139,6 +202,7 @@ async function sort() {
     const report = await api.sortMails()
     if (report.error) error.value = report.error
     notice.value = `${report.seen} mail(s) lu(s) : ${report.classified} rangé(s), ${report.pending} à valider.`
+    lastSort.value = report.mails ?? []
     await load()
   } catch (e) {
     error.value = errorMessage(e, 'Tri impossible pour le moment.')
@@ -153,6 +217,7 @@ async function decide(mail, action) {
   try {
     const done = await action()
     pending.value = pending.value.filter(m => m.id !== mail.id)
+    await loadHistory()
     if (done.label && !labels.value.includes(done.label)) labels.value = [...labels.value, done.label].sort((a, b) => a.localeCompare(b, 'fr'))
     if (state.value) state.value.pending = pending.value.length
   } catch (e) {
@@ -218,5 +283,15 @@ button.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
 .chip { min-height: 34px; padding: 4px 12px; font-size: 14px; border-radius: 999px; }
 .custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .custom input { flex: 1 1 220px; }
+.log { list-style: none; padding: 0; margin: 0; }
+.log li { padding: 6px 0; border-bottom: 1px solid #e5e7eb; line-height: 1.4; overflow-wrap: anywhere; }
+.log li:last-child { border-bottom: none; }
+.log .date { display: inline-block; min-width: 9em; font-size: 13px; }
+.arrow { margin: 0 4px; color: #6b7280; }
+.tag { font-weight: 600; white-space: nowrap; }
+.history { margin-top: 24px; }
+.history .log.card { margin: 10px 0; }
+.search { display: flex; flex-wrap: wrap; gap: 8px; }
+.search input { flex: 1 1 220px; }
 .custom button { flex: 0 0 auto; min-height: 40px; padding: 6px 12px; font-size: 14px; }
 </style>

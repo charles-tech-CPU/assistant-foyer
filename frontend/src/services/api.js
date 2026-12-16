@@ -126,6 +126,8 @@ export default {
   sortMails: () => client.post('/gmail/sort').then(data),
   getGmailLabels: () => client.get('/gmail/labels').then(data),
   getPendingMails: () => client.get('/gmail/pending').then(data),
+  // Mails deja traites (ranges ou laisses), les plus recents d'abord ; q : recherche (expediteur, objet, etiquette)
+  getMailHistory: (params = {}) => client.get('/gmail/history', { params }).then(data),
   // label : etiquette existante ou nouvelle (creee) ; leave : laisser le mail tel quel
   fileMail: (id, label) => client.post(`/gmail/pending/${id}`, { action: 'label', label }).then(data),
   leaveMail: id => client.post(`/gmail/pending/${id}`, { action: 'leave' }).then(data),

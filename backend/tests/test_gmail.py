@@ -1,13 +1,14 @@
 import base64
 import json
 import logging
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
 
 from app import gmail, scheduler
-from app.models import GmailAccount, GmailMail
+from app.models import Brief, GmailAccount, GmailMail
 from tests.conftest import CAL, CAM, FOOT, LOL, NOW, OLLAMA, TENNIS
 
 API = gmail.API_URL
@@ -175,7 +176,15 @@ def test_connexion_refusee_ou_incomplete(client, google, session):
 def test_tri_du_matin(client, google, session):
     connect(client)
     report = client.post("/api/gmail/sort").json()
+    details = report.pop("mails")
     assert report == {"seen": 3, "classified": 2, "pending": 1, "createdLabels": ["Voyages"], "error": None}
+    # Detail de CE tri : expediteur, objet, etiquette (ou a valider), dans l'ordre de traitement.
+    assert [(m["senderName"], m["subject"], m["status"], m["label"], m["labelCreated"]) for m in details] == [
+        ("Banque Exemple", "Votre releve de compte", "AUTO", "Banque", False),
+        ("Air Test", "Confirmation de vol", "AUTO", "Voyages", True),
+        ("Paul", "Coucou", "ATTENTE", None, False),
+    ]
+    assert details[0]["classifiedAt"] == "2027-01-19T06:00"
 
     q = google["list"].calls.last.request.url.params["q"]
     midnight = int(NOW.replace(hour=0, minute=0).timestamp())
@@ -210,6 +219,7 @@ def test_tri_du_matin(client, google, session):
 
     st = client.get("/api/gmail/status").json()
     assert (st["pending"], st["lastRun"], st["lastReport"]["seen"]) == (1, "2027-01-19T06:00", 0)
+    assert st["lastReport"]["mails"] == []
 
     section = next(s for s in client.post("/api/brief/regenerate").json()["sections"] if s["key"] == "mails")
     assert section["lines"] == [
@@ -328,7 +338,7 @@ def test_deconnexion_et_tri_deja_en_cours(client, google, session):
 def test_brief_sans_rien_a_signaler(client, google):
     connect(client)
     section = next(s for s in client.get("/api/brief/today").json()["sections"] if s["key"] == "mails")
-    assert (section["lines"], section["empty"]) == ([], "Aucun mail rangé aujourd'hui, rien à valider.")
+    assert (section["lines"], section["empty"]) == ([], "Aucun mail rangé depuis le dernier brief, rien à valider.")
 
 
 def test_tache_planifiee(client, settings, google):
@@ -456,3 +466,67 @@ def test_cas_limites_gmail(client, google, mock_http, session):
     r = client.post(f"/api/gmail/pending/{mail['id']}", json={"action": "label", "label": "Amis"})
     assert (r.status_code, r.json()["detail"]) == (409, "Ce mail n'existe plus dans Gmail.")
     assert client.get("/api/gmail/pending").json() == []
+
+
+def test_historique(client, google):
+    connect(client)
+    assert client.get("/api/gmail/history").json() == {"total": 0, "items": []}
+    client.post("/api/gmail/sort")
+    mail = client.get("/api/gmail/pending").json()[0]
+
+    # Le mail a valider n'est pas encore dans l'historique.
+    page = client.get("/api/gmail/history").json()
+    assert page["total"] == 2
+    assert {(m["senderName"], m["subject"], m["label"]) for m in page["items"]} == {
+        ("Banque Exemple", "Votre releve de compte", "Banque"),
+        ("Air Test", "Confirmation de vol", "Voyages"),
+    }
+
+    # Laisse tel quel : dans l'historique (sans etiquette).
+    client.post(f"/api/gmail/pending/{mail['id']}", json={"action": "leave"})
+    assert client.get("/api/gmail/history").json()["total"] == 3
+
+    # Recherche dans l'expediteur, l'objet ou l'etiquette (sans tenir compte de la casse) ; pagination.
+    assert [m["subject"] for m in client.get("/api/gmail/history", params={"q": "voyag"}).json()["items"]] == [
+        "Confirmation de vol"
+    ]
+    assert client.get("/api/gmail/history", params={"q": "paul"}).json()["items"][0]["status"] == "LAISSE"
+    assert client.get("/api/gmail/history", params={"q": "introuvable"}).json() == {"total": 0, "items": []}
+    second = client.get("/api/gmail/history", params={"limit": 2, "offset": 2}).json()
+    assert (second["total"], len(second["items"])) == (3, 1)
+    assert client.get("/api/gmail/history", params={"limit": 0}).status_code == 422
+    assert client.get("/api/gmail/history", params={"limit": 500}).status_code == 422
+
+
+def test_brief_depuis_le_brief_precedent(client, google, session):
+    connect(client)
+    client.post("/api/gmail/sort")
+    # Brief d'hier prepare a 6 h 30 : un mail range hier a 21 h figure dans le brief du jour, pas un de 5 h hier.
+    naive = NOW.replace(tzinfo=None)
+    session.add(
+        Brief(day=(NOW - timedelta(days=1)).date(), generated_at=naive - timedelta(hours=23, minutes=30), content="[]")
+    )
+    rows = {m.message_id: m for m in session.query(GmailMail)}
+    rows["m1"].classified_at = naive - timedelta(hours=9)
+    rows["m2"].classified_at = naive - timedelta(hours=25)
+    session.commit()
+    section = next(s for s in client.post("/api/brief/regenerate").json()["sections"] if s["key"] == "mails")
+    assert "- Banque Exemple : Votre releve de compte → Banque" in section["lines"]
+    assert not any("Confirmation de vol" in line for line in section["lines"])
+
+    # Dernier brief il y a un mois : on ne remonte que 7 jours.
+    session.query(Brief).filter(Brief.day < NOW.date()).delete()
+    session.add(Brief(day=(NOW - timedelta(days=30)).date(), generated_at=naive - timedelta(days=30), content="[]"))
+    rows["m2"].classified_at = naive - timedelta(days=10)
+    session.commit()
+    assert gmail.brief_window_start(session, NOW) == datetime(2027, 1, 12)
+    section = next(s for s in client.post("/api/brief/regenerate").json()["sections"] if s["key"] == "mails")
+    assert not any("Confirmation de vol" in line for line in section["lines"])
+
+
+def test_brief_long_renvoie_a_l_historique(client, google, session, monkeypatch):
+    connect(client)
+    client.post("/api/gmail/sort")
+    monkeypatch.setattr(gmail, "BRIEF_MAX_LINES", 1)
+    section = next(s for s in client.post("/api/brief/regenerate").json()["sections"] if s["key"] == "mails")
+    assert "- … et 1 autres (historique complet : page Mails)" in section["lines"]

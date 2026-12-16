@@ -27,12 +27,12 @@ from email.utils import parseaddr
 from urllib.parse import urlencode
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import llm
 from app.config import Settings
-from app.models import GmailAccount, GmailMail
+from app.models import Brief, GmailAccount, GmailMail
 from app.sources import Section
 from app.textmatch import normalize
 
@@ -56,6 +56,10 @@ RESERVED = {
 BODY_CHARS = 1200
 # Lignes "classe" du brief au-dela desquelles on resume ("... et 12 autres").
 BRIEF_MAX_LINES = 15
+# Le brief remonte au plus loin a ce nombre de jours (apres une longue absence sans brief).
+BRIEF_MAX_DAYS = 7
+# Historique de la page Mails : taille maximale d'une page.
+HISTORY_MAX_PAGE = 200
 
 CLASSIFY_PROMPT = (
     "Tu ranges les mails d'une boite Gmail personnelle dans des etiquettes. On te donne les etiquettes existantes "
@@ -532,7 +536,8 @@ def sort_mails(session: Session, client: httpx.Client, settings: Settings, now: 
     Trie les nouveaux mails. Un mail n'est enregistre (donc jamais repris) qu'une fois classe ou mis a valider :
     si le modele ou Gmail ne repond pas pour lui, il sera repris au prochain tri.
     """
-    report = {"seen": 0, "classified": 0, "pending": 0, "createdLabels": [], "error": None}
+    # mails : le detail de CE tri (expediteur, objet, etiquette ou "a valider"), dans l'ordre de traitement.
+    report = {"seen": 0, "classified": 0, "pending": 0, "createdLabels": [], "mails": [], "error": None}
     if not configured(settings):
         return {**report, "error": "Gmail n'est pas configure sur le serveur."}
     if not llm.enabled(settings):
@@ -598,6 +603,7 @@ def _sort(session: Session, client: httpx.Client, settings: Settings, now: datet
             report["pending"] += 1
         session.add(row)
         session.commit()
+        report["mails"].append(mail_to_dict(row))
     LOG.info("Tri Gmail : %s classes, %s a valider", report["classified"], report["pending"])
 
 
@@ -617,12 +623,33 @@ def mail_to_dict(mail: GmailMail) -> dict:
         "confidence": mail.confidence,
         "suggestions": json.loads(mail.suggestions or "[]"),
         "reason": mail.reason,
+        "labelCreated": bool(mail.label_created),
+        "processedAt": mail.processed_at.isoformat(timespec="minutes") if mail.processed_at else None,
+        "classifiedAt": mail.classified_at.isoformat(timespec="minutes") if mail.classified_at else None,
     }
 
 
 def pending_mails(session: Session) -> list[GmailMail]:
     query = select(GmailMail).where(GmailMail.status == PENDING)
     return list(session.scalars(query.order_by(GmailMail.received_at.desc(), GmailMail.id.desc())))
+
+
+def history(session: Session, query: str | None, limit: int, offset: int) -> dict:
+    """
+    Mails deja traites (ranges par l'IA, ranges a la main, laisses tels quels), les plus recents d'abord ;
+    query cherche dans l'expediteur, l'objet et l'etiquette. {"total": n, "items": [...]}.
+    """
+    done = select(GmailMail).where(GmailMail.status.in_((AUTO, VALIDATED, LEFT)))
+    text = (query or "").strip()
+    if text:
+        pattern = f"%{text}%"
+        done = done.where(
+            or_(GmailMail.sender.ilike(pattern), GmailMail.subject.ilike(pattern), GmailMail.label.ilike(pattern))
+        )
+    total = session.scalar(select(func.count()).select_from(done.subquery())) or 0
+    when = func.coalesce(GmailMail.classified_at, GmailMail.processed_at)
+    page = session.scalars(done.order_by(when.desc(), GmailMail.id.desc()).limit(limit).offset(offset))
+    return {"total": total, "items": [mail_to_dict(m) for m in page]}
 
 
 def validate(
@@ -676,15 +703,11 @@ def mail_section(session: Session, settings: Settings, now: datetime) -> Section
     acc = account(session)
     if not configured(settings) or acc is None:
         return None
-    start = now.replace(tzinfo=None, hour=0, minute=0, second=0, microsecond=0)
+    start = brief_window_start(session, now)
     classified = list(
         session.scalars(
             select(GmailMail)
-            .where(
-                GmailMail.status.in_((AUTO, VALIDATED)),
-                GmailMail.classified_at >= start,
-                GmailMail.classified_at < start + timedelta(days=1),
-            )
+            .where(GmailMail.status.in_((AUTO, VALIDATED)), GmailMail.classified_at >= start)
             .order_by(GmailMail.classified_at, GmailMail.id)
         )
     )
@@ -699,10 +722,26 @@ def mail_section(session: Session, settings: Settings, now: datetime) -> Section
         for m in classified[:BRIEF_MAX_LINES]:
             lines.append(f"- {sender_name(m.sender)} : {m.subject} → {m.label}")
         if len(classified) > BRIEF_MAX_LINES:
-            lines.append(f"- … et {len(classified) - BRIEF_MAX_LINES} autres")
+            lines.append(f"- … et {len(classified) - BRIEF_MAX_LINES} autres (historique complet : page Mails)")
     created = list(dict.fromkeys(m.label for m in classified if m.label_created))
     if created:
         lines.append("Nouvelles étiquettes : " + ", ".join(created))
     if pending:
         lines.append(f"{pending} mail{'s' if pending > 1 else ''} à valider (page Mails)")
-    return Section("mails", "Mails", "📧", lines=lines, empty="Aucun mail rangé aujourd'hui, rien à valider.")
+    return Section(
+        "mails", "Mails", "📧", lines=lines, empty="Aucun mail rangé depuis le dernier brief, rien à valider."
+    )
+
+
+def brief_window_start(session: Session, now: datetime) -> datetime:
+    """
+    Debut de la periode resumee par le brief : la preparation du brief precedent (un mail range hier soir apres
+    le brief y figure), au plus tot BRIEF_MAX_DAYS jours avant ; sans brief precedent, minuit.
+    """
+    midnight = now.replace(tzinfo=None, hour=0, minute=0, second=0, microsecond=0)
+    previous = session.scalar(
+        select(Brief.generated_at).where(Brief.day < now.date()).order_by(Brief.day.desc()).limit(1)
+    )
+    if previous is None:
+        return midnight
+    return max(min(previous, midnight), midnight - timedelta(days=BRIEF_MAX_DAYS))

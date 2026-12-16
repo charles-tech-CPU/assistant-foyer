@@ -11,7 +11,7 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`), avec le programme concret du jour (thème et exercices, `WEEK_PLAN` dans `app/sources/sport.py`) |
 | Devoirs de l'enfant (en retard, aujourd'hui, demain, puis le reste de la semaine) | saisis dans l'appli (page **Devoirs**) |
 | Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie au-delà de son budget ce mois-ci, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts), si `BUDGET_URL` est défini |
-| Mails : mails rangés aujourd'hui (expéditeur : objet → étiquette), nouvelles étiquettes créées, nombre de mails à valider ; section absente si Gmail n'est pas configuré et connecté | tri Gmail du matin (voir **Tri des mails Gmail**), lu dans la base locale |
+| Mails : mails rangés depuis le brief précédent (au plus 7 jours ; expéditeur : objet → étiquette, 15 lignes puis renvoi à l'historique), nouvelles étiquettes créées, nombre de mails à valider ; section absente si Gmail n'est pas configuré et connecté | tri Gmail du matin (voir **Tri des mails Gmail**), lu dans la base locale |
 | Résultats à checker | foot-results et lol-results (équipes suivies : dernier résultat des 7 derniers jours et prochain match programmé, quelle que soit sa date ; toutes les fiches d'un club en double sont lues), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
 | À regarder ce soir | une série **déjà commencée** (prochain épisode à voir, pour qui, plateforme) et une série **à découvrir** (« à voir » que personne n'a commencée, avec genres, plateforme et résumé ; sinon une recommandation TMDB d'une série suivie), plus un film (« à voir » de quelqu'un, sinon une recommandation TMDB d'un film vu) avec un bouton **+ À voir** qui l'ajoute à la liste « à voir » des films de la personne choisie ; elles changent chaque jour |
@@ -216,6 +216,9 @@ Onglet **Mails** : un seul compte Gmail (scope `gmail.modify`), connecté une fo
   tri suivant.
 - **À valider** : une suggestion en un clic, une autre étiquette (existante ou nouvelle, saisie avec complétion), ou
   **Laisser tel quel** (rien n'est touché dans Gmail, le mail n'est plus proposé).
+- **Détail** : **Trier maintenant** affiche chaque mail de ce tri (expéditeur : objet → étiquette, ou « à valider ») ;
+  `POST /api/gmail/sort` le renvoie dans `mails`. **Historique** : tous les mails rangés ou laissés, les plus récents
+  d'abord, avec recherche (expéditeur, objet, étiquette) ; `GET /api/gmail/history?q=&limit=50&offset=0`.
 
 Mise en place : Google Cloud Console → API Gmail activée, écran de consentement (application « externe » en mode
 test avec son adresse en utilisateur test : dans ce mode Google **expire le refresh token au bout de 7 jours** ; le

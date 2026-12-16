@@ -126,6 +126,17 @@ def pending(session: SessionDep) -> list[dict]:
     return [gmail.mail_to_dict(m) for m in gmail.pending_mails(session)]
 
 
+@router.get("/history")
+def history(
+    session: SessionDep,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=gmail.HISTORY_MAX_PAGE)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """Historique des mails traites (expediteur, objet, etiquette, date), les plus recents d'abord ; q : recherche."""
+    return gmail.history(session, q, limit, offset)
+
+
 @router.post(
     "/pending/{mail_id}",
     responses={
