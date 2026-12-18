@@ -4,6 +4,11 @@ export function canSpeak() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window
 }
 
+/** Arrete la voix (avant d'ouvrir le micro, pour qu'il n'entende pas l'appareil). */
+export function stopSpeaking() {
+  if (canSpeak()) window.speechSynthesis.cancel()
+}
+
 /** Lit le texte dans la langue donnee (ex. 'en-GB'), un peu plus lentement que la normale. */
 export function speak(text, lang) {
   if (!canSpeak() || !lang) return
@@ -26,16 +31,16 @@ export function canListen() {
 }
 
 /**
- * Ecoute une phrase : onInterim(texte provisoire) pendant qu'on parle, onFinal(texte) a la fin,
+ * Ecoute une phrase : onInterim(texte provisoire) pendant qu'on parle, onFinal(texte, variantes) a la fin,
  * onEnd() quand l'ecoute s'arrete, onError(code) en cas de souci (micro refuse, rien entendu...).
  * Renvoie une fonction pour arreter l'ecoute.
  */
-export function listen({ lang = 'fr-FR', onInterim, onFinal, onEnd, onError }) {
+export function listen({ lang = 'fr-FR', alternatives = 1, onInterim, onFinal, onEnd, onError }) {
   const recognition = new Recognition()
   recognition.lang = lang
   recognition.interimResults = true
   recognition.continuous = false
-  recognition.maxAlternatives = 1
+  recognition.maxAlternatives = alternatives
   recognition.onresult = event => {
     let text = ''
     let final = false
@@ -43,7 +48,7 @@ export function listen({ lang = 'fr-FR', onInterim, onFinal, onEnd, onError }) {
       text += result[0].transcript
       final = final || result.isFinal
     }
-    if (final) onFinal?.(text.trim())
+    if (final) onFinal?.(text.trim(), [text, ...[...event.results].flatMap(r => [...r].map(a => a.transcript))])
     else onInterim?.(text)
   }
   recognition.onerror = event => onError?.(event.error)

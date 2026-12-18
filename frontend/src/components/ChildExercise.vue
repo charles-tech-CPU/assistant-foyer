@@ -1,7 +1,7 @@
 <template>
   <div class="exercise">
     <!-- La mascotte donne la consigne, puis reagit a la reponse -->
-    <MascotFriend small :mood="mood"><span aria-live="polite">{{ result ? reaction : exercise.instruction }}</span></MascotFriend>
+    <MascotFriend small :mood="mood"><span aria-live="polite">{{ result ? reaction : hint || exercise.instruction }}</span></MascotFriend>
 
     <button v-if="exercise.say && canListen" type="button" class="listen" :class="{ secondary: reading }" @click="hear">🔊 Écouter</button>
     <p v-if="exercise.say && !canListen && !reading" class="muted">La voix n'est pas disponible sur cet appareil.</p>
@@ -10,11 +10,15 @@
     <!-- Lecture : "J'ai lu" arrete le chronometre (jamais montre) et fait entendre le modele, puis on se dit si c'etait ca -->
     <template v-if="reading && !result">
       <div v-if="!hasRead" class="row">
-        <button ref="field" type="button" class="good" @click="stopReading">✓ J'ai lu !</button>
+        <button ref="field" type="button" class="good" :disabled="listening" @click="stopReading">✓ J'ai lu !</button>
+        <button v-if="canRead" type="button" class="mic" :class="{ listening }" :aria-pressed="listening" @click="readToMe">
+          {{ listening ? '👂 Je t’écoute…' : '🎙️ Lis-moi ça' }}
+        </button>
       </div>
       <div v-else class="row">
         <button type="button" class="good" :disabled="busy" @click="send({ known: true })">✓ J'ai bien lu</button>
         <button type="button" class="secondary" :disabled="busy" @click="send({ known: false })">Pas encore</button>
+        <button v-if="canRead" type="button" class="mic" :disabled="busy" @click="readToMe">🎙️ Recommencer</button>
       </div>
     </template>
 
@@ -73,7 +77,8 @@ import ColumnOperation from './ColumnOperation.vue'
 import MascotFriend from './MascotFriend.vue'
 import { mascotSays } from '../mascot'
 import api, { errorMessage } from '../services/api'
-import { canSpeak, speak } from '../speech'
+import { micEnabled, soundsRight } from '../readAloud'
+import { canSpeak, listen, speak, stopSpeaking } from '../speech'
 
 const props = defineProps({
   exercise: { type: Object, required: true },
@@ -112,6 +117,46 @@ function onVisibility() {
 function hear() {
   if (reading.value && !hasRead.value) timeIsValid = false
   say(props.exercise.say)
+}
+
+// « Lis-moi ça » (option) : la mascotte ecoute. Reconnu : c'est gagne. Sinon, jamais une erreur : on dit que
+// c'est elle qui a mal entendu, et l'enfant valide lui-meme. Le temps n'est pas garde (attente du micro).
+const LISTENED = ['lecture', 'mot', 'phrase', 'nombre_lu']
+const canRead = computed(() => micEnabled.value && LISTENED.includes(props.exercise.kind))
+const listening = ref(false)
+const hint = ref('')
+let stopListening = null
+
+function readToMe() {
+  if (listening.value) {
+    stopListening?.()
+    return
+  }
+  stopSpeaking()
+  timeIsValid = false
+  hasRead.value = false
+  hint.value = 'Je t’écoute, vas-y !'
+  listening.value = true
+  let understood = false
+  stopListening = listen({
+    alternatives: 5,
+    onFinal: (_, transcripts) => {
+      understood = soundsRight([props.exercise.show, props.exercise.say], transcripts)
+    },
+    onError: code => {
+      if (code === 'not-allowed' || code === 'service-not-allowed') hint.value = 'Le micro est fermé. Dis-moi : tu as bien lu ?'
+    },
+    onEnd: () => {
+      listening.value = false
+      stopListening = null
+      if (understood) {
+        void send({ known: true })
+        return
+      }
+      if (hint.value.startsWith('Je t’écoute')) hint.value = 'Oups, mes oreilles ont mal entendu ! Tu as bien lu ?'
+      hasRead.value = true
+    }
+  })
 }
 
 function stopReading() {
@@ -153,7 +198,10 @@ onMounted(() => {
   if (props.exercise.say && !reading.value) say(props.exercise.say)
   field.value?.focus()
 })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibility))
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibility)
+  stopListening?.()
+})
 </script>
 
 <style scoped>
@@ -176,6 +224,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 .choice.right { border-color: var(--success); background: #f0faf4; opacity: 1; }
 .choice.wrong { border-color: var(--warning-border); background: var(--warning-bg); }
 .good { background: var(--success); font-size: 20px; }
+.mic { background: #fff; color: var(--text); border: 2px solid var(--accent); font-size: 18px; }
+.mic.listening { background: color-mix(in srgb, var(--accent) 16%, white); }
 .feedback { font-size: 20px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
 .expected { font-weight: 700; font-size: 26px; }
 .small { min-height: 0; padding: 4px 10px; font-size: 16px; }

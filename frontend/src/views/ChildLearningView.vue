@@ -34,6 +34,15 @@
 
     <!-- Sons : ajoutes au fil de l'ecole -->
     <template v-else>
+      <section v-if="micSupported" class="card option">
+        <label><input v-model="micEnabled" type="checkbox" /> <strong>🎙️ Micro « Lis-moi ça »</strong></label>
+        <p class="muted small-text">
+          Ajoute un bouton pour que la mascotte écoute l'enfant lire un mot, une phrase ou un nombre. Si elle entend mal, ce
+          n'est jamais compté comme une erreur. Gratuit, mais selon le navigateur, la voix est envoyée à son éditeur pour
+          être reconnue (Google pour Chrome). Réglage propre à cet appareil.
+        </p>
+      </section>
+
       <section class="card">
         <h3>{{ editing ? `Modifier le son « ${editing.grapheme} »` : 'Ajouter un son' }}</h3>
         <p class="muted small">
@@ -88,6 +97,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import ChildExercises from '../components/ChildExercises.vue'
 import ChildSession from '../components/ChildSession.vue'
 import api, { errorMessage } from '../services/api'
+import { micEnabled, micSupported } from '../readAloud'
 import { canSpeak, speak } from '../speech'
 
 const TABS = [
@@ -179,6 +189,10 @@ onMounted(load)
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .tab { background: #fff; color: var(--text); border: 2px solid var(--border); font-size: 17px; }
 .tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); color: var(--text); }
+.option { margin-bottom: 16px; }
+.option label { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.option p { margin: 8px 0 0; }
+.small-text { font-size: 14px; }
 .sound-form { display: flex; flex-direction: column; gap: 10px; }
 .sound-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }

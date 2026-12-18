@@ -174,6 +174,9 @@ de frappe tolérée et signalée) avec en plus les accents et traits d'union oub
   `app/learning/child_session.py`. Les onglets **Français libre** et **Maths libre** (séries de 10) restent à côté.
 - **Mascotte** : un petit renard-luciole dessiné pour l'appli (`MascotFriend.vue`, SVG et CSS, animations coupées si
   l'appareil demande de les réduire) donne les consignes et réagit, toujours avec bienveillance (phrases : `mascot.js`).
+- **« Lis-moi ça »** (option, désactivée par défaut, case dans l'onglet **Sons**, propre à l'appareil) : la reconnaissance
+  vocale du navigateur écoute l'enfant lire un mot, une phrase ou un nombre. Comparaison tolérante (`readAloud.js`) ;
+  un doute n'est jamais enregistré comme une erreur, l'enfant valide elle-même. Chrome envoie la voix à Google.
 - **Vitesse de lecture** : temps médian par étape de la semaine comparé aux deux précédentes (phrases : par mot ; au
   moins 5 mesures de chaque côté). Seuls les progrès d'au moins 5 % sont affichés ; sinon, seulement le nombre de mots
   lus. Une mesure est ignorée si la page a été quittée, si le modèle a été écouté avant de lire, ou si elle est
