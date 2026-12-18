@@ -172,6 +172,10 @@ de frappe tolérée et signalée) avec en plus les accents et traits d'union oub
   **nombres** (lire ou reconnaître un nombre jusqu'à 999 ; la moitié dans 70-99). Gardée en base : on la reprend où
   elle s'est arrêtée dans la journée. Nombre d'exercices et durées : constantes en tête de
   `app/learning/child_session.py`. Les onglets **Français libre** et **Maths libre** (séries de 10) restent à côté.
+- **Vitesse de lecture** : temps médian par étape de la semaine comparé aux deux précédentes (phrases : par mot ; au
+  moins 5 mesures de chaque côté). Seuls les progrès d'au moins 5 % sont affichés ; sinon, seulement le nombre de mots
+  lus. Une mesure est ignorée si la page a été quittée, si le modèle a été écouté avant de lire, ou si elle est
+  aberrante. La page de l'enfant ne montre que des encouragements ; réussite et points à revoir sont dans Progrès.
 - **Français** (méthode syllabique, par les sons) : lecture (auto-évaluation « je sais lire » / « pas encore »,
   puis écoute pour vérifier), écoute (la voix dit une syllabe, choisir la bonne graphie), dictée (syllabe, mot ou
   phrase courte à écrire), écriture (recopier). Onglet **Sons** : ajouter, modifier ou supprimer un son (graphie,

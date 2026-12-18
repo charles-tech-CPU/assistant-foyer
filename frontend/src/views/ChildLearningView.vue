@@ -5,11 +5,14 @@
   <p v-if="error" class="error">{{ error }}</p>
 
   <template v-if="info">
-    <p v-if="info.week.done" class="week muted">
-      Cette semaine : {{ info.week.done }} exercice{{ info.week.done > 1 ? 's' : '' }},
-      {{ Math.round((100 * info.week.correct) / info.week.done) }} % de réussite
-      <template v-if="info.week.toReview.length"> · à revoir : {{ info.week.toReview.slice(0, 6).join(', ') }}</template>
-    </p>
+    <!-- Page de l'enfant : seulement ce qui encourage (taux de reussite et points a revoir : page Progres). -->
+    <ul v-if="info.week.done" class="week" aria-label="Cette semaine">
+      <li>⭐ {{ info.week.done }} exercice{{ info.week.done > 1 ? 's' : '' }} cette semaine</li>
+      <li v-if="info.reading.words">📖 {{ info.reading.words }} mot{{ info.reading.words > 1 ? 's' : '' }} lu{{ info.reading.words > 1 ? 's' : '' }}</li>
+      <li v-for="f in info.reading.faster" :key="f.step" class="faster">
+        🚀 Tu lis {{ f.label }} {{ f.percent }} % plus vite qu'avant !
+      </li>
+    </ul>
 
     <div class="tabs" role="tablist" aria-label="Parties du parcours">
       <button
@@ -116,7 +119,8 @@ async function load() {
 
 async function refreshWeek() {
   try {
-    info.value.week = (await api.getChildLearning()).week
+    const { week, reading } = await api.getChildLearning()
+    Object.assign(info.value, { week, reading })
   } catch {
     // le resume de la semaine attendra le prochain chargement
   }
@@ -169,7 +173,9 @@ onMounted(load)
 
 <style scoped>
 .back { margin-right: 6px; }
-.week { margin: 0 0 12px; }
+.week { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.week li { padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--border); font-weight: 600; }
+.week .faster { background: #f0faf4; border-color: var(--success); }
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .tab { background: #fff; color: var(--text); border: 2px solid var(--border); font-size: 17px; }
 .tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); color: var(--text); }

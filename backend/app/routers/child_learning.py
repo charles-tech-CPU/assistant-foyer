@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_now
-from app.learning import child, child_session
+from app.learning import child, child_session, child_speed
 
 router = APIRouter(prefix="/api/learning/child", tags=["apprentissage (parcours de l'enfant)"])
 
@@ -61,6 +61,8 @@ def overview(session: SessionDep, settings: SettingsDep, now: NowDep) -> dict:
         "sounds": [child.sound_dict(s) for s in child.sounds(session)],
         "toolWords": list(child.TOOL_WORDS),
         "week": child.stats(session, monday, monday + timedelta(days=7)),
+        # Lecture : mots lus et progres de vitesse (jamais une baisse).
+        "reading": child_speed.progress(session, monday),
     }
 
 

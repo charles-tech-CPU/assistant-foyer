@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.brief import DAYS, MONTHS
-from app.learning import child
+from app.learning import child, child_speed
 from app.models import Homework, QuizRound
 from app.pokemon.quiz import MODES
 
@@ -160,6 +160,15 @@ def child_learning(session: Session, person: int, week: Week, today: date) -> di
             detail = ", ".join(f"{KIND_LABELS[(subject, k['kind'])]} {k['correct']}/{k['done']}" for k in kinds)
             s = data["subjects"][subject]
             lines.append(f"{label} : {s['correct']} juste{'s' if s['correct'] > 1 else ''} sur {s['done']} ({detail})")
+    speed = child_speed.progress(session, week.bounds()[0])
+    if speed["words"]:
+        lines.append(
+            f"Lecture : {_plural(speed['words'], 'mot')} lu{'s' if speed['words'] > 1 else ''} pendant les séances"
+        )
+    for s in speed["faster"]:
+        seconds = f"{s['before']} s → {s['now']} s".replace(".", ",")
+        unit = " par mot" if s["step"] == "phrase" else ""
+        lines.append(f"🚀 Lit {s['label']} {s['percent']} % plus vite que les 2 semaines d'avant ({seconds}{unit})")
     if data["toReview"]:
         lines.append("À revoir : " + ", ".join(f"« {item} »" for item in data["toReview"][:8]))
     done = data["done"]
