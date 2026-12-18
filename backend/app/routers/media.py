@@ -10,14 +10,14 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_http_client, get_now
 from app.media import discover, igdb, library, tmdb
-from app.models import EpisodeView, PersonTitle, Title
+from app.models import PersonTitle, Title
 
 router = APIRouter(prefix="/api/media", tags=["series, films et jeux"])
 
@@ -113,9 +113,10 @@ def _find(session: Session, title_id: int) -> Title:
     return title
 
 
-def _card(title: Title, pt: PersonTitle | None, today: date, seen_count: int = 0) -> dict:
+def _card(title: Title, pt: PersonTitle | None, today: date, seen: set[tuple[int, int]]) -> dict:
     data = library.data_of(title)
     total = len(library.all_episodes(title, today)) if title.kind == "SERIE" else 0
+    left, left_since = library.to_watch(title, seen, today) if total else (None, None)
     return {
         "id": title.id,
         "kind": title.kind,
@@ -128,9 +129,11 @@ def _card(title: Title, pt: PersonTitle | None, today: date, seen_count: int = 0
         "archived": pt.archived if pt else False,
         "abandoned": pt.abandoned if pt else False,
         "rating": pt.rating if pt else None,
-        "progress": {"seen": seen_count, "total": total} if title.kind == "SERIE" and total else None,
+        "progress": {"seen": len(seen), "total": total} if total else None,
         # Serie : episodes deja diffuses qu'il reste a voir.
-        "remaining": max(total - seen_count, 0) if title.kind == "SERIE" and total else None,
+        "remaining": left,
+        # Date de diffusion du plus ancien d'entre eux (tri de la liste).
+        "nextToWatchDate": left_since,
         "franchise": (data.get("franchise") or {}).get("name"),
         "providers": data.get("providers", []),
         # Seulement s'il n'est pas encore sorti (sinon il compte deja dans les episodes diffuses).
@@ -177,14 +180,8 @@ def list_titles(
     else:
         query = query.where(PersonTitle.status == state, PersonTitle.archived.is_(False))
     rows = session.execute(query.order_by(PersonTitle.updated_at.desc(), Title.name)).all()
-    counts = dict(
-        session.execute(
-            select(EpisodeView.title_id, func.count())
-            .where(EpisodeView.person_id == person)
-            .group_by(EpisodeView.title_id)
-        ).all()
-    )
-    return [_card(t, pt, now.date(), counts.get(t.id, 0)) for t, pt in rows]
+    seen = library.seen_by_title(session, person)
+    return [_card(t, pt, now.date(), seen.get(t.id, set())) for t, pt in rows]
 
 
 @router.get("/remaining")
@@ -275,7 +272,7 @@ def detail(
     recos = data.get("recommendations", [])
     known = library.statuses_by_ref(session, person, [(r["source"], r["externalId"]) for r in recos])
     return {
-        **_card(title, pt, now.date(), len(seen)),
+        **_card(title, pt, now.date(), seen),
         "overview": data.get("overview", ""),
         "genres": data.get("genres", []),
         "themes": data.get("themes", []),

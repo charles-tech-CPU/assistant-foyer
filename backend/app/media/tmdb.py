@@ -4,16 +4,20 @@ pour "Decouvrir". La disponibilite par plateforme vient de TMDB (donnees JustWat
 d'ou "non disponible".
 """
 
+import logging
 from datetime import date
 
 import httpx
 
 from app.config import Settings
 
+LOG = logging.getLogger(__name__)
+
 API = "https://api.themoviedb.org/3"
 IMAGE = "https://image.tmdb.org/t/p/"
 ANIMATION = 16
 DOCUMENTARY = 99
+SEASONS_PER_CALL = 20  # limite de TMDB pour append_to_response
 SPIN_OFF_KEYWORDS = {"spin off", "spin-off", "spinoff"}
 TV_TYPES = {"Miniseries": "Mini-série", "Documentary": "Série documentaire", "Reality": "Téléréalité"}
 TV_STATUS = {
@@ -142,6 +146,34 @@ def details(client: httpx.Client, settings: Settings, kind: str, tmdb_id: str, t
     if spin_off:
         data["typeLabel"] += " (spin-off)"
     return base, data
+
+
+def air_dates(
+    client: httpx.Client, settings: Settings, tmdb_id: str, seasons: list[dict], known: dict[str, list]
+) -> dict[str, list]:
+    """
+    Dates de diffusion des episodes deja sortis : {"1": ["2020-01-10", None...]}, par saison et dans l'ordre des
+    episodes (None : date inconnue de TMDB). Seules les saisons incompletes dans `known` sont relues ; si TMDB
+    ne repond pas, on garde ce qu'on sait (la fiche, elle, reste valable).
+    """
+    dates = {str(s["number"]): list(known.get(str(s["number"]), []))[: s["episodes"]] for s in seasons}
+    missing = [s for s in seasons if len(dates[str(s["number"])]) < s["episodes"] or None in dates[str(s["number"])]]
+    for i in range(0, len(missing), SEASONS_PER_CALL):
+        batch = missing[i : i + SEASONS_PER_CALL]
+        names = ",".join(f"season/{s['number']}" for s in batch)
+        try:
+            raw = _get(client, settings, f"/tv/{tmdb_id}", append_to_response=names)
+            for s in batch:
+                found = {
+                    e["episode_number"]: e.get("air_date") or None
+                    for e in (raw.get(f"season/{s['number']}") or {}).get("episodes") or []
+                }
+                if found:
+                    dates[str(s["number"])] = [found.get(n) for n in range(1, s["episodes"] + 1)]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            LOG.warning("Dates des episodes de la serie %s non lues : %s", tmdb_id, e)
+            break
+    return dates
 
 
 def _tv(raw: dict, today: date) -> dict:
