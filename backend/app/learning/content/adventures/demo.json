@@ -1,0 +1,59 @@
+{
+  "title": "Le lampion perdu",
+  "intro": "Une toute petite aventure pour découvrir le jeu.",
+  "stats": [
+    { "key": "courage", "label": "Courage", "icon": "🦁" },
+    { "key": "force", "label": "Force", "icon": "💪" },
+    { "key": "ruse", "label": "Ruse", "icon": "🦊" }
+  ],
+  "points": 5,
+  "start": "bois",
+  "nodes": {
+    "bois": {
+      "title": "Dans le bois",
+      "text": ["{prenom} marche dans le bois.", "Un petit renard arrive. Sa queue ne brille plus !", "« J'ai perdu mon lampion », dit le renard."],
+      "choices": [
+        {
+          "label": "Entrer dans le tronc creux",
+          "stat": "courage",
+          "difficulty": 5,
+          "success": { "text": ["{prenom} entre d'un pas sûr. Une lumière brille au fond !"], "goto": "porte" },
+          "otherwise": { "text": ["Il fait noir. Le renard donne la patte, et les voilà au fond."], "goto": "porte" }
+        },
+        { "label": "Suivre les petites traces", "text": ["Les traces font le tour de l'arbre."], "goto": "porte" }
+      ]
+    },
+    "porte": {
+      "title": "La petite porte",
+      "text": ["Une porte ronde ferme le chemin."],
+      "choices": [
+        {
+          "label": "Pousser la porte",
+          "stat": "force",
+          "difficulty": 5,
+          "success": { "text": ["La porte s'ouvre d'un coup !"], "goto": "hibou" },
+          "otherwise": { "text": ["La porte grince. Le renard pousse aussi, et elle s'ouvre."], "goto": "hibou" }
+        },
+        {
+          "label": "Chercher la clé",
+          "stat": "ruse",
+          "difficulty": 5,
+          "success": { "text": ["La clé est sous la mousse. Bien vu !"], "goto": "hibou" },
+          "otherwise": { "text": ["Pas de clé... mais la porte n'était pas fermée !"], "goto": "hibou" }
+        }
+      ]
+    },
+    "hibou": {
+      "title": "Le hibou",
+      "text": ["Un vieux hibou garde le lampion.", "« Lis-moi une phrase, et il est à toi. »"],
+      "reading": true,
+      "after": ["« Hou hou ! Merci ! » dit le hibou."],
+      "next": "fin"
+    },
+    "fin": {
+      "title": "La lumière revient",
+      "text": ["Le renard prend son lampion. Sa queue brille !", "« Merci, {prenom} ! »"],
+      "end": true
+    }
+  }
+}

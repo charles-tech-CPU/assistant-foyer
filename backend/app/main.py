@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.db import init_engine, new_session
 from app.media import library
 from app.routers import (
+    adventure,
     books,
     brief,
     calendar,
@@ -69,6 +70,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     app.include_router(media.router)
     app.include_router(chat.router)
     app.include_router(pokemon.router)
+    app.include_router(adventure.router)
     app.include_router(learning.router)
     app.include_router(child_learning.router)
     app.include_router(books.router)

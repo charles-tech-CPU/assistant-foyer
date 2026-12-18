@@ -103,6 +103,11 @@ export default {
   updateChildSound: (id, sound) => client.put(`/learning/child/sounds/${id}`, sound).then(data),
   deleteChildSound: id => client.delete(`/learning/child/sounds/${id}`),
   getChildExercises: subject => client.get('/learning/child/exercises', { params: { subject } }).then(data),
+  // Aventure dont l'enfant est le heros : stats = { courage: 2, ... } ; choice absent = « Continuer »
+  getAdventures: () => client.get('/learning/adventures').then(data),
+  getAdventure: key => client.get(`/learning/adventures/${key}`).then(data),
+  startAdventure: (key, stats) => client.post(`/learning/adventures/${key}/start`, { stats }).then(data),
+  advanceAdventure: (key, node, choice) => client.post(`/learning/adventures/${key}/advance`, { node, choice }).then(data),
   // Seance du jour en blocs (gardee pour reprendre) ; POST : une autre, une fois la premiere finie
   getChildSession: () => client.get('/learning/child/session').then(data),
   newChildSession: () => client.post('/learning/child/session').then(data),

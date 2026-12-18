@@ -80,6 +80,8 @@ class Settings(BaseSettings):
 
     # Apprentissage du fon : enregistrements audio des corrections (vide : dossier de la base, /data en prod).
     fon_audio_dir: str = ""
+    # Histoires de l'aventure de l'enfant, hors du depot (vide : sous-dossier "adventures" a cote de la base).
+    adventures_dir: str = ""
 
     # Tri des mails Gmail (un seul compte, connecte depuis la page Mails) : application OAuth "Web" de Google Cloud.
     # Vides = fonctionnalite non configuree. L'adresse de retour doit etre declaree telle quelle chez Google.

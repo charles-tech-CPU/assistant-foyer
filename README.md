@@ -191,6 +191,26 @@ de frappe tolérée et signalée) avec en plus les accents et traits d'union oub
 - API `/api/learning/child` : `GET` (prénom, sons, bilan de la semaine), `POST /sounds`, `PUT|DELETE /sounds/{id}`,
   `GET /exercises?subject=francais|maths`, `GET|POST /session` (séance du jour, une autre), `POST /answers`.
 
+### Aventure dont l'enfant est le héros
+
+Onglet **Aventure** (bonus, à part de la séance) : l'enfant répartit quelques points entre des caractéristiques, puis
+lit l'histoire et choisit. Un choix peut lancer un dé (1 à 6 + points, comparé à une difficulté) ; le résultat change la
+façon dont la scène se raconte, jamais la possibilité de continuer. La partie est gardée en base (`child_adventure`).
+
+Moteur générique (`app/learning/adventure.py`) ; **une histoire = un fichier JSON** dans `ADVENTURES_DIR`
+(`/data/adventures` en prod, soit `/var/lib/assistant-foyer/adventures` sur le serveur), hors du dépôt. Relu à chaque
+demande : pas besoin de redémarrer. Sans histoire là-bas, la démonstration
+[`demo.json`](backend/app/learning/content/adventures/demo.json) est proposée ; elle sert aussi de modèle.
+
+- En tête : `title`, `intro`, `stats` (`key`, `label`, `icon`), `points` à répartir, `start` (premier chapitre), `nodes`.
+- Chapitre : `title`, `text` (liste de paragraphes), puis **une** sortie : `choices`, `next` (simple suite) ou
+  `end: true`. `reading: true` fait lire une phrase déjà vue en classe, puis raconte `after`.
+- Choix sans dé : `label`, `goto`, `text` facultatif. Avec dé : `label`, `stat`, `difficulty` (2 à 12), `success` et
+  `otherwise` (chacun `text` et `goto`).
+- `{prenom}` est remplacé par `CHILD_NAME`. Un fichier mal écrit (suite inconnue, aucune fin possible, champ inconnu…)
+  est signalé dans l'onglet, sans gêner les autres.
+- API `/api/learning/adventures` : `GET`, `GET /{histoire}`, `POST /{histoire}/start`, `POST /{histoire}/advance`.
+
 ## Page Emploi (hors navigation)
 
 Route `/emploi`, sans onglet : on y accède par la petite icône discrète en bas à droite. Suivi d'une recherche
@@ -284,6 +304,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `JOBSEARCH_REFRESH_HOURS` | `6` | intervalle de relecture du Sheet |
 | `JOBSEARCH_DIR` | (dossier de la base, `/data` en prod) | où ranger le CV |
 | `FON_AUDIO_DIR` | (dossier de la base, `/data` en prod) | où ranger les enregistrements des corrections du fon (sous-dossier `fon-audio`) |
+| `ADVENTURES_DIR` | (`adventures` à côté de la base, `/data/adventures` en prod) | histoires de l'aventure de l'enfant (fichiers JSON, jamais dans le dépôt) |
 | `JOBSEARCH_PERSON_NAME` | (vide) | prénom affiché sur la page (« CV de … »), à définir sur le serveur |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | (vide) | identifiant OAuth « Application Web » de Google Cloud ; vides = tri des mails non configuré |
 | `GMAIL_REDIRECT_URI` | (vide) | adresse de retour OAuth, déclarée telle quelle chez Google (ex. `https://serveur-foyer.tail0af124.ts.net:8389/api/gmail/oauth/callback`) |
@@ -343,4 +364,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, `child_session`, `gmail_account`, `gmail_mail`, les colonnes `brief.intro`, `chat_message.data`, `child_attempt.session_id`, `child_attempt.duration_ms` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, `child_session`, `child_adventure`, `gmail_account`, `gmail_mail`, les colonnes `brief.intro`, `chat_message.data`, `child_attempt.session_id`, `child_attempt.duration_ms` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.

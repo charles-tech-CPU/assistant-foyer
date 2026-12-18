@@ -329,6 +329,21 @@ class ChildSession(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
+class ChildAdventure(Base):
+    """La partie de l'enfant dans une histoire (une par histoire), gardee pour reprendre plus tard."""
+
+    __tablename__ = "child_adventure"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    story: Mapped[str] = mapped_column(String(100), unique=True)  # nom du fichier, sans .json
+    stats: Mapped[str] = mapped_column(Text)  # points par caracteristique (JSON)
+    node: Mapped[str] = mapped_column(String(100))
+    last: Mapped[str] = mapped_column(Text, nullable=True)  # resultat du dernier choix (JSON)
+    reading: Mapped[str] = mapped_column(String(300), nullable=True)  # phrase a lire dans ce chapitre
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+
+
 class GmailAccount(Base):
     """
     Le compte Gmail connecte (un seul : id 1). Le refresh token est garde ici, jamais ecrit dans les journaux ;
