@@ -24,7 +24,10 @@
       >{{ t.label }}</button>
     </div>
 
-    <ChildExercises v-if="tab === 'francais' || tab === 'maths'" :key="tab" :subject="tab" @answered="refreshWeek" />
+    <ChildSession v-if="tab === 'seance'" @answered="refreshWeek" />
+
+    <!-- Entrainement libre, par matiere -->
+    <ChildExercises v-else-if="tab === 'francais' || tab === 'maths'" :key="tab" :subject="tab" @answered="refreshWeek" />
 
     <!-- Sons : ajoutes au fil de l'ecole -->
     <template v-else>
@@ -76,21 +79,23 @@
 </template>
 
 <script setup>
-// Parcours personnalise de l'enfant : francais par les sons (lecture, ecoute, dictee, ecriture), nombres,
+// Parcours personnalise de l'enfant : la seance du jour en blocs, l'entrainement libre (francais, maths),
 // et les sons vus en classe, a ajouter au fur et a mesure. Pas de niveaux : tout vient du contenu deja vu.
 import { computed, onMounted, reactive, ref } from 'vue'
 import ChildExercises from '../components/ChildExercises.vue'
+import ChildSession from '../components/ChildSession.vue'
 import api, { errorMessage } from '../services/api'
 import { canSpeak, speak } from '../speech'
 
 const TABS = [
-  { key: 'francais', label: '📖 Français' },
-  { key: 'maths', label: '🔢 Maths' },
+  { key: 'seance', label: '🌟 Séance du jour' },
+  { key: 'francais', label: '📖 Français libre' },
+  { key: 'maths', label: '🔢 Maths libre' },
   { key: 'sons', label: '✏️ Sons' }
 ]
 
 const info = ref(null)
-const tab = ref('francais')
+const tab = ref('seance')
 const error = ref('')
 const busy = ref(false)
 const editing = ref(null)

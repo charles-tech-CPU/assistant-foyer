@@ -139,6 +139,14 @@ KIND_LABELS = {
     ("maths", "dictee"): "nombres dictés",
     ("maths", "dizaines"): "dizaines et unités",
     ("maths", "calcul"): "calcul",
+    ("francais", "lettre"): "lettres lues",
+    ("francais", "syllabe"): "syllabes lues",
+    ("francais", "mot"): "mots lus",
+    ("francais", "phrase"): "phrases lues",
+    ("francais", "son"): "sons reconnus",
+    ("maths", "pose"): "opérations posées",
+    ("maths", "nombre_lu"): "nombres lus",
+    ("maths", "nombre_ecoute"): "nombres entendus",
 }
 
 

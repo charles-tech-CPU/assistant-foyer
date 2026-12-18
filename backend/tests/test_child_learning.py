@@ -25,6 +25,11 @@ BASE = "/api/learning/child"
         (91, "quatre-vingt-onze"),
         (99, "quatre-vingt-dix-neuf"),
         (100, "cent"),
+        (101, "cent un"),
+        (180, "cent quatre-vingts"),
+        (200, "deux cents"),
+        (274, "deux cent soixante-quatorze"),
+        (999, "neuf cent quatre-vingt-dix-neuf"),
     ],
 )
 def test_nombres_en_lettres(n, words):
@@ -35,7 +40,7 @@ def test_orthographe_rectifiee_acceptee():
     assert spellings(71) == ["soixante et onze", "soixante-et-onze"]
     assert spellings(80) == ["quatre-vingts"]
     with pytest.raises(ValueError):
-        in_words(101)
+        in_words(1000)
 
 
 def test_sons_precharges_et_administration(client):

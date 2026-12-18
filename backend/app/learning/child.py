@@ -2,6 +2,9 @@
 Parcours personnalise de l'enfant (CHILD_NAME) dans Apprendre : pas de niveaux figes, des exercices tires du
 contenu qu'elle a vraiment vu, et qui reviennent plus souvent sur ce qui lui pose probleme.
 
+La seance du jour, en blocs successifs, est dans child_session.py ; ici : le contenu, les series d'entrainement
+libre, la correction et le suivi.
+
 - Francais : lecture, ecoute, dictee et ecriture, a partir des sons etudies (methode syllabique). Chaque son
   (graphie, syllabes, mots, phrases) est ajoute depuis la page, au fil de l'ecole.
 - Maths : surtout les nombres (chiffres <-> lettres, dizaines et unites, nombres dictes), avec une large place
@@ -11,6 +14,7 @@ La correction reutilise celle des lecons (engine.check : sans majuscules ni ponc
 toleree et signalee) et signale en plus les accents ou traits d'union oublies.
 """
 
+import json
 import random
 import re
 from collections import Counter
@@ -22,7 +26,7 @@ from sqlalchemy.orm import Session
 from app.learning.catalog import TEXT, Question
 from app.learning.engine import check
 from app.learning.numbers import in_words, spellings
-from app.models import ChildAttempt, ChildSound
+from app.models import ChildAttempt, ChildSession, ChildSound
 
 FRENCH, MATHS = "francais", "maths"
 EXERCISES_PER_SERIES = 10
@@ -69,10 +73,18 @@ MATHS_SERIES = (
     "dizaines",
     "calcul",
 )
+# Etapes de lecture de la seance, de la plus facile a la plus difficile.
+READING_STEPS = ("lettre", "syllabe", "mot", "phrase")
 KINDS = {
-    FRENCH: {"lecture", "ecoute", "dictee", "ecriture"},
-    MATHS: {"lettres", "chiffres", "dictee", "dizaines", "calcul"},
+    FRENCH: {"lecture", "ecoute", "dictee", "ecriture", "son", *READING_STEPS},
+    MATHS: {"lettres", "chiffres", "dictee", "dizaines", "calcul", "pose", "nombre_lu", "nombre_ecoute"},
 }
+# Lus a voix haute : c'est l'enfant (ou un parent) qui dit si c'etait juste.
+SELF_CHECKED = {"lecture", "nombre_lu", *READING_STEPS}
+# Une proposition a choisir : comparee telle quelle (« fe » n'est pas « fé »).
+CHOSEN = {"ecoute", "son", "nombre_ecoute"}
+# Temps de reponse plausible : en dehors, la mesure est ignoree.
+MIN_DURATION_MS, MAX_DURATION_MS = 300, 120_000
 
 
 class ChildError(ValueError):
@@ -80,7 +92,7 @@ class ChildError(ValueError):
 
 
 class NotFoundError(ValueError):
-    """Son introuvable (404)."""
+    """Son ou seance introuvable (404)."""
 
 
 # ----- Sons (contenu modifiable depuis la page) -----
@@ -369,13 +381,13 @@ def expected(subject: str, kind: str, data: dict) -> tuple[list[str], str]:
         if not text or len(text) > 300:
             raise ChildError("Exercice invalide (texte).")
         return [text], text
-    if kind == "calcul":
+    if kind in ("calcul", "pose"):
         a, b = _int(data, "a", 0, 99), _int(data, "b", 0, 99)
         op = data.get("op")
         if op not in ("+", "−"):
             raise ChildError("Exercice invalide (op).")
         return [str(a + b if op == "+" else a - b)], f"{a} {op} {b}"
-    n = _int(data, "n", 0, 100)
+    n = _int(data, "n", 0, 999 if kind in ("nombre_lu", "nombre_ecoute") else 100)
     if kind == "lettres":
         return spellings(n), str(n)
     if kind == "dizaines":
@@ -391,29 +403,54 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().rstrip(".!?").strip()).casefold()
 
 
+def _advance(session: Session, session_id: int, position: int | None, now: datetime) -> bool:
+    """Avance la seance d'un exercice. Faux si cet exercice y etait deja fait (reponse envoyee deux fois)."""
+    current = session.get(ChildSession, session_id)
+    if current is None:
+        raise NotFoundError(f"Séance introuvable : {session_id}")
+    total = len(json.loads(current.content))
+    if position is None or not 0 <= position < total or position > current.position:
+        raise ChildError("Exercice hors de la séance.")
+    if position < current.position:
+        return False
+    current.position += 1
+    if current.position == total:
+        current.finished_at = now.replace(tzinfo=None)
+    return True
+
+
 def answer(session: Session, data: dict, now: datetime) -> dict:
     """Corrige une reponse (ou enregistre l'auto-evaluation de lecture) et la garde pour le suivi."""
     subject, kind = data.get("subject"), data.get("kind")
     answers, item = expected(subject, kind, data.get("data") or {})
     given = str(data.get("answer") or "").strip()[:300]
     note = None
-    if kind == "lecture":
+    if kind in SELF_CHECKED:
         correct = bool(data.get("known"))
+    elif kind in CHOSEN:
+        correct = given == answers[0]
     else:
         correct, note = check(Question(TEXT, "", tuple(answers)), given)
         if correct and not note and _plain(given) not in {_plain(a) for a in answers}:
             note = f"Attention à l'écriture : « {answers[0]} »."  # accents, traits d'union...
-    session.add(
-        ChildAttempt(
-            subject=subject,
-            kind=kind,
-            item=item[:300],
-            given=given,
-            correct=correct,
-            created_at=now.replace(tzinfo=None),
+    duration = data.get("durationMs")
+    if duration is not None and not MIN_DURATION_MS <= duration <= MAX_DURATION_MS:
+        duration = None
+    session_id = data.get("sessionId")
+    if session_id is None or _advance(session, session_id, data.get("position"), now):
+        session.add(
+            ChildAttempt(
+                subject=subject,
+                kind=kind,
+                item=item[:300],
+                given=given,
+                correct=correct,
+                created_at=now.replace(tzinfo=None),
+                session_id=session_id,
+                duration_ms=duration,
+            )
         )
-    )
-    session.commit()
+        session.commit()
     return {"correct": correct, "expected": answers, "note": note}
 
 

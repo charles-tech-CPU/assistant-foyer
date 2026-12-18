@@ -162,10 +162,16 @@ rubrique est une fonction de `SOURCES` dans `app/progress.py` : y ajouter une fo
 
 Carte en tête de la page Apprendre, titrée du prénom `CHILD_NAME` (route `/apprendre/enfant`). Pas de niveaux ni
 de déblocage : les exercices sont tirés du contenu réellement vu, et ce qui a été raté dans les 30 derniers jours
-revient plus souvent (les deux derniers sons ajoutés aussi). Séries de 10 exercices, un à la fois, en grand,
+revient plus souvent (les deux derniers sons ajoutés aussi). Un exercice à la fois, en grand,
 avec la voix du navigateur (🔊) ; correction du moteur des leçons (majuscules et ponctuation ignorées, une faute
 de frappe tolérée et signalée) avec en plus les accents et traits d'union oubliés signalés.
 
+- **Séance du jour** (~30 min), en 4 blocs toujours dans le même ordre : **lecture** (lettres → syllabes → mots →
+  phrases, chaque temps de réponse est mesuré sans être montré), **écriture** (trouver la lettre entendue, écoute,
+  dictée, recopier), **problèmes** (additions et soustractions posées, sans retenue, jusqu'à la centaine) et
+  **nombres** (lire ou reconnaître un nombre jusqu'à 999 ; la moitié dans 70-99). Gardée en base : on la reprend où
+  elle s'est arrêtée dans la journée. Nombre d'exercices et durées : constantes en tête de
+  `app/learning/child_session.py`. Les onglets **Français libre** et **Maths libre** (séries de 10) restent à côté.
 - **Français** (méthode syllabique, par les sons) : lecture (auto-évaluation « je sais lire » / « pas encore »,
   puis écoute pour vérifier), écoute (la voix dit une syllabe, choisir la bonne graphie), dictée (syllabe, mot ou
   phrase courte à écrire), écriture (recopier). Onglet **Sons** : ajouter, modifier ou supprimer un son (graphie,
@@ -174,7 +180,7 @@ de frappe tolérée et signalée) avec en plus les accents et traits d'union oub
   unités, et un peu de calcul sans retenue (1 exercice sur 10). Environ six nombres sur dix dans 70-99
   (soixante-dix, quatre-vingts, quatre-vingt-dix). Orthographe traditionnelle et rectifiée (1990) acceptées.
 - API `/api/learning/child` : `GET` (prénom, sons, bilan de la semaine), `POST /sounds`, `PUT|DELETE /sounds/{id}`,
-  `GET /exercises?subject=francais|maths`, `POST /answers`.
+  `GET /exercises?subject=francais|maths`, `GET|POST /session` (séance du jour, une autre), `POST /answers`.
 
 ## Page Emploi (hors navigation)
 
@@ -328,4 +334,4 @@ docker exec assistant-ollama ollama pull gemma3:4b
 docker exec assistant-ollama ollama list      # verifier
 ```
 
-Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, `gmail_account`, `gmail_mail`, les colonnes `brief.intro`, `chat_message.data` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.
+Les tables `chat_message`, `title`, `person_title`, `episode_view`, `discover_swipe` (les réponses de l'ancienne table `film_swipe` y sont reprises), `pokemon`, `quiz_round`, `learning_progress`, `book`, `person_book`, `surprise_pick`, `job_offer`, `child_sound`, `child_attempt`, `child_session`, `gmail_account`, `gmail_mail`, les colonnes `brief.intro`, `chat_message.data`, `child_attempt.session_id`, `child_attempt.duration_ms` et `discover_swipe.family` sont créées automatiquement au démarrage du backend sur une base existante.

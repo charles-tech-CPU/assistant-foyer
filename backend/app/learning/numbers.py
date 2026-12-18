@@ -1,4 +1,4 @@
-"""Nombres en lettres (0 a 100), orthographe traditionnelle : « soixante et onze », « quatre-vingts »."""
+"""Nombres en lettres (0 a 999), orthographe traditionnelle : « soixante et onze », « quatre-vingts »."""
 
 UNITS = (
     "zéro un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize "
@@ -9,12 +9,16 @@ TENS = {2: "vingt", 3: "trente", 4: "quarante", 5: "cinquante", 6: "soixante"}
 
 def in_words(n: int) -> str:
     """71 -> 'soixante et onze', 80 -> 'quatre-vingts', 92 -> 'quatre-vingt-douze'."""
-    if not 0 <= n <= 100:
-        raise ValueError(f"Nombre hors de 0..100 : {n}")
+    if not 0 <= n <= 999:
+        raise ValueError(f"Nombre hors de 0..999 : {n}")
+    if n >= 100:  # « deux cents » mais « deux cent trois »
+        hundreds, rest = divmod(n, 100)
+        prefix = "cent" if hundreds == 1 else f"{UNITS[hundreds]} cent"
+        if rest:
+            return f"{prefix} {in_words(rest)}"
+        return prefix if hundreds == 1 else f"{prefix}s"
     if n < 20:
         return UNITS[n]
-    if n == 100:
-        return "cent"
     tens, unit = divmod(n, 10)
     if tens in (7, 9):  # 70-79 = soixante + 10..19 ; 90-99 = quatre-vingt + 10..19
         base = "soixante" if tens == 7 else "quatre-vingt"

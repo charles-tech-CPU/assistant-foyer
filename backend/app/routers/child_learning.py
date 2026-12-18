@@ -1,6 +1,6 @@
 """
 Parcours personnalise de l'enfant (CHILD_NAME) dans Apprendre : sons etudies (modifiables depuis la page),
-series d'exercices de francais et de maths, correction et suivi.
+seance du jour en blocs, series d'entrainement libre, correction et suivi.
 """
 
 from datetime import datetime, time, timedelta
@@ -13,14 +13,14 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_now
-from app.learning import child
+from app.learning import child, child_session
 
 router = APIRouter(prefix="/api/learning/child", tags=["apprentissage (parcours de l'enfant)"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 NowDep = Annotated[datetime, Depends(get_now)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-NOT_FOUND = {404: {"description": "Son introuvable"}}
+NOT_FOUND = {404: {"description": "Son ou seance introuvable"}}
 REFUSED = {422: {"description": "Donnees refusees"}}
 
 
@@ -37,6 +37,9 @@ class AnswerIn(BaseModel):
     data: dict
     answer: str = Field(default="", max_length=300)
     known: bool | None = None  # lecture : auto-evaluation ("je sais lire" / "pas encore")
+    durationMs: int | None = Field(default=None, ge=0)  # temps de reponse ; vide si la mesure n'est pas valable
+    sessionId: int | None = None  # exercice de la seance du jour, et sa place dans la seance
+    position: int | None = None
 
 
 def _call(action):
@@ -90,7 +93,21 @@ def exercises(
     return _call(lambda: child.series(session, subject, now, seed))
 
 
-@router.post("/answers", responses=REFUSED)
+@router.get("/session")
+def current_session(session: SessionDep, now: NowDep) -> dict:
+    """La seance du jour (preparee au premier appel) : 4 blocs dans l'ordre, et ou elle en est."""
+    child.ensure_seed(session, now)
+    return child_session.current(session, now)
+
+
+@router.post("/session", status_code=status.HTTP_201_CREATED)
+def another_session(session: SessionDep, now: NowDep) -> dict:
+    """Une autre seance dans la journee, une fois la precedente finie (sinon : celle en cours)."""
+    child.ensure_seed(session, now)
+    return child_session.another(session, now)
+
+
+@router.post("/answers", responses={**NOT_FOUND, **REFUSED})
 def answer(body: AnswerIn, session: SessionDep, now: NowDep) -> dict:
     """Corrige une reponse et la garde pour le suivi (page Progres)."""
     return _call(lambda: child.answer(session, body.model_dump(), now))

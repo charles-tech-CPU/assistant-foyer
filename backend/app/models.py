@@ -310,6 +310,23 @@ class ChildAttempt(Base):
     given: Mapped[str] = mapped_column(String(300), default="")
     correct: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    # Seance du jour dont fait partie l'exercice (vide : entrainement libre).
+    session_id: Mapped[int] = mapped_column(Integer, nullable=True)
+    # Temps de reponse ; vide si la mesure n'a pas de sens (page quittee, modele ecoute avant de lire...).
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=True)
+
+
+class ChildSession(Base):
+    """Une seance structuree de l'enfant : ses exercices (JSON, dans l'ordre) et ou elle en est, pour reprendre."""
+
+    __tablename__ = "child_session"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    content: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, default=0)  # exercices deja faits
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
 class GmailAccount(Base):

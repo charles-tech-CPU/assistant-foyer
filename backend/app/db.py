@@ -45,6 +45,11 @@ def _add_missing_columns(engine: Engine) -> None:
     if "family" not in {c["name"] for c in inspect(engine).get_columns("discover_swipe")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE discover_swipe ADD COLUMN family VARCHAR(100)"))
+    attempt_columns = {c["name"] for c in inspect(engine).get_columns("child_attempt")}
+    for column in ("session_id", "duration_ms"):
+        if column not in attempt_columns:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE child_attempt ADD COLUMN {column} INTEGER"))
     if "abandoned" not in {c["name"] for c in inspect(engine).get_columns("person_title")}:
         _migrate_series_states(engine)
     # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.

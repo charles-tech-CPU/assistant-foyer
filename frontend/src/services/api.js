@@ -103,6 +103,9 @@ export default {
   updateChildSound: (id, sound) => client.put(`/learning/child/sounds/${id}`, sound).then(data),
   deleteChildSound: id => client.delete(`/learning/child/sounds/${id}`),
   getChildExercises: subject => client.get('/learning/child/exercises', { params: { subject } }).then(data),
+  // Seance du jour en blocs (gardee pour reprendre) ; POST : une autre, une fois la premiere finie
+  getChildSession: () => client.get('/learning/child/session').then(data),
+  newChildSession: () => client.post('/learning/child/session').then(data),
   answerChildExercise: answer => client.post('/learning/child/answers', answer).then(data),
 
   getBooks: (person, status) => client.get('/books', { params: { person, status } }).then(data),
