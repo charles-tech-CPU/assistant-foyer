@@ -17,6 +17,7 @@
     <div v-if="mainImage" class="picture" :class="{ silhouette: isSilhouette }">
       <img :src="mainImage" :alt="isSilhouette ? 'Silhouette du Pokémon' : 'Pokémon'" />
     </div>
+    <p v-if="round.question.types" class="types">{{ round.question.types.join(' / ') }}</p>
     <p v-if="round.question.number" class="dex">N° {{ round.question.number }}</p>
     <table v-if="round.question.stats" class="stats">
       <tbody>
@@ -96,6 +97,35 @@
       </li>
     </ul>
 
+    <!-- Devine-le : chaque proposition comparee au Pokemon secret (fleche : le secret est plus grand / plus petit) -->
+    <div v-if="round.kind === 'guess' && round.guesses?.length" class="guesses-wrap">
+      <table class="guesses">
+        <caption class="muted small">↑ / ↓ : le Pokémon secret est plus grand / plus petit que ta proposition.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Pokémon</th>
+            <th scope="col">Types</th>
+            <th scope="col">Génération</th>
+            <th scope="col">Taille</th>
+            <th scope="col">Poids</th>
+            <th scope="col">Total stats</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="g in [...round.guesses].reverse()" :key="g.id">
+            <th scope="row" class="who">
+              <img v-if="g.imageUrl" :src="g.imageUrl" alt="" />
+              {{ g.name }}
+            </th>
+            <td :class="g.match.types">{{ g.types.join(' / ') }}<span class="why">{{ MATCH.types[g.match.types] }}</span></td>
+            <td v-for="col in COMPARED" :key="col" :class="g.match[col]">
+              {{ g[col] }}<span class="why">{{ MATCH[col][g.match[col]] }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <!-- Liste : trouves -->
     <div v-if="round.kind === 'list'" class="found">
       <p class="muted small">
@@ -167,12 +197,21 @@ const missed = computed(() => {
   return props.round.kind === 'list' ? solution.filter(p => !found.has(p.id)) : solution
 })
 
+// Fin d'un mode a choix : la ou les bonnes propositions (point fort : egalite possible) et celle choisie.
 function choiceClass(c) {
-  if (!props.round.finished || !props.round.solution) return {}
-  const right = props.round.mode === 'intrus'
-    ? Number(c.key) === props.round.solution[0]?.id
-    : props.round.solution[0]?.id === c.id
-  return { right, wrong: !right }
+  if (!props.round.finished || !props.round.right) return {}
+  const right = props.round.right.includes(c.key)
+  return { right, wrong: !right, picked: c.key === props.round.picked }
+}
+
+// Devine-le : colonnes comparees et ce que dit chaque comparaison sur le Pokemon secret.
+const COMPARED = ['generation', 'height', 'weight', 'total']
+const MATCH = {
+  types: { exact: 'identiques', partial: 'un en commun', none: 'aucun en commun' },
+  generation: { higher: '↑ plus grande', lower: '↓ plus petite', equal: '= égale' },
+  height: { higher: '↑ plus grand', lower: '↓ plus petit', equal: '= pareil' },
+  weight: { higher: '↑ plus lourd', lower: '↓ plus léger', equal: '= pareil' },
+  total: { higher: '↑ plus haut', lower: '↓ plus bas', equal: '= égal' }
 }
 
 async function send() {
@@ -324,6 +363,74 @@ img.silhouette {
 }
 .choice.wrong {
   opacity: 0.6;
+}
+.choice.picked {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+  opacity: 1;
+}
+.types {
+  align-self: center;
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.guesses-wrap {
+  overflow-x: auto;
+}
+.guesses {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 4px;
+  font-size: 14px;
+}
+.guesses caption {
+  text-align: left;
+  margin-bottom: 4px;
+}
+.guesses th,
+.guesses td {
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+.guesses thead th {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.guesses .who {
+  text-align: left;
+  font-weight: 600;
+}
+.guesses .who img {
+  width: 36px;
+  height: 36px;
+  vertical-align: middle;
+}
+.guesses td {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+.guesses td.exact,
+.guesses td.equal {
+  background: #e3f5ea;
+  border-color: var(--success);
+}
+.guesses td.partial {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+}
+.guesses td.none {
+  background: #fde8e8;
+  border-color: var(--danger);
+}
+.guesses .why {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 .value-tag {
   font-weight: 700;

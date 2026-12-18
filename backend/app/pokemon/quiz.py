@@ -6,7 +6,8 @@ Types de modes :
 - "single" : un nom a trouver (plusieurs acceptes pour "En quoi evolue Evoli ?"), quelques erreurs permises ;
 - "number" : un numero du Pokedex a trouver, avec "plus grand" / "plus petit" ;
 - "list"   : le plus de noms possibles d'un ensemble (1 point par nom trouve) ;
-- "choice" : un choix parmi des propositions, une seule tentative.
+- "choice" : un choix parmi des propositions, une seule tentative ;
+- "guess"  : un Pokemon secret a deviner nom apres nom, chaque proposition comparee au secret (facon Pokedle).
 
 Les noms sont acceptes en francais ou en anglais, sans accents ni majuscules, avec une faute de frappe pour les
 noms d'au moins 5 lettres.
@@ -77,6 +78,8 @@ HINT_COST = 1
 CITE_SECONDS = 90
 CITE_GRACE_SECONDS = 5  # latence entre l'ecran et le serveur
 MAX_TYPO_FREE_LENGTH = 4  # en dessous de 5 lettres, pas de faute toleree
+# "Devine-le" : essais permis ; trouve au k-ieme essai = GUESS_MAX_WRONG - (k - 1) points.
+GUESS_MAX_WRONG = 8
 
 MODES = {
     "qui": {
@@ -142,6 +145,22 @@ MODES = {
         "kind": "choice",
         "base": 2,
         "hints": ["types"],
+    },
+    "fort": {
+        "label": "Quel est son point fort ?",
+        "description": "Un Pokémon, sans ses statistiques : laquelle des 6 est la plus haute ?",
+        "kind": "choice",
+        "base": 2,
+        "hints": [],
+    },
+    "devine": {
+        "label": "Devine-le",
+        "description": f"Un Pokémon secret : propose des noms, chacun est comparé au secret (types, génération, "
+        f"taille, poids, total des stats). {GUESS_MAX_WRONG} essais.",
+        "kind": "guess",
+        "base": GUESS_MAX_WRONG,
+        "maxWrong": GUESS_MAX_WRONG,
+        "hints": [],
     },
     "tout": {
         "label": "Tous les Pokémon",
@@ -390,6 +409,29 @@ def _question_intrus(session: Session, generation: int | None, **_) -> dict:
     return _new_state(question, [intruder.id], choice=str(intruder.id), shared=shared)
 
 
+def _question_fort(session: Session, generation: int | None, **_) -> dict:
+    p = rng.choice(_pool(session, generation))
+    best = max(getattr(p, column) for column in STATS)
+    question = {
+        "prompt": f"Quel est le point fort de {p.name_fr} ?",
+        "name": p.name_fr,
+        "imageUrl": p.image_url,
+        "types": types_fr(p),
+        "choices": [{"key": column, "name": label, "imageUrl": None, "types": []} for column, label in STATS.items()],
+    }
+    # Egalite au sommet : chacune des stats a egalite est une bonne reponse.
+    tops = [column for column in STATS if getattr(p, column) == best]
+    values = {column: str(getattr(p, column)) for column in STATS}
+    return _new_state(question, [p.id], choice=tops, values=values)
+
+
+def _question_devine(session: Session, generation: int | None, **_) -> dict:
+    p = rng.choice(_pool(session, generation))
+    where = f" de la génération {generation}" if generation else ""
+    question = {"prompt": f"Devine le Pokémon secret{where} !"}
+    return _new_state(question, [p.id], guesses=[], maxWrong=GUESS_MAX_WRONG)
+
+
 def _question_tout(session: Session, generation: int | None, **_) -> dict:
     answer = [p.id for p in _pool(session, None)]  # toujours tout le Pokedex, quelle que soit la generation
     question = {"prompt": "Cite tous les Pokémon du Pokédex, toutes générations confondues !", "count": len(answer)}
@@ -406,6 +448,8 @@ QUESTIONS = {
     "compare": _question_compare,
     "evolution": _question_evolution,
     "intrus": _question_intrus,
+    "fort": _question_fort,
+    "devine": _question_devine,
     "tout": _question_tout,
 }
 
@@ -488,6 +532,8 @@ def answer(session: Session, round_: QuizRound, value: str, now: datetime) -> No
         _answer_choice(round_, state, value, now)
     elif kind == "number":
         _answer_number(round_, state, value, now)
+    elif kind == "guess":
+        _answer_guess(session, round_, state, value, now)
     elif kind == "list":
         if _expired(state, now):
             state["feedback"] = {"ok": False, "message": "Temps écoulé !"}
@@ -503,7 +549,9 @@ def answer(session: Session, round_: QuizRound, value: str, now: datetime) -> No
 
 
 def _answer_choice(round_: QuizRound, state: dict, value: str, now: datetime) -> None:
-    ok = value == state["choice"]
+    right = state["choice"]  # une cle, ou plusieurs (point fort : egalite au sommet)
+    ok = value in right if isinstance(right, list) else value == right
+    state["picked"] = value
     state["feedback"] = {"ok": ok, "message": "Bravo !" if ok else "Raté !"}
     _finish(round_, state, MODES[round_.mode]["base"] - _hint_cost(state) if ok else 0, now)
 
@@ -541,6 +589,60 @@ def _answer_single(session: Session, round_: QuizRound, state: dict, value: str,
     name = next(p.name_fr for p in pokemons if p.id == ids[0])
     state["feedback"] = {"ok": False, "message": f"Non, ce n'est pas {name}."}
     if state["wrong"] >= MODES[round_.mode]["maxWrong"]:
+        _finish(round_, state, 0, now)
+
+
+def _total(p: Pokemon) -> int:
+    return sum(getattr(p, column) for column in STATS)
+
+
+def _versus(secret: int | float, guessed: int | float) -> str:
+    """Le secret compare a la proposition : "higher" (plus grand), "lower" ou "equal"."""
+    if secret == guessed:
+        return "equal"
+    return "higher" if secret > guessed else "lower"
+
+
+def compare_guess(secret: Pokemon, guessed: Pokemon) -> dict:
+    """Une proposition de "Devine-le" et ce qu'elle apprend sur le secret, sans jamais le nommer."""
+    secret_types, guessed_types = {secret.type1, secret.type2} - {None}, {guessed.type1, guessed.type2} - {None}
+    shared = "partial" if secret_types & guessed_types else "none"
+    types = "exact" if secret_types == guessed_types else shared
+    return {
+        **summary(guessed),
+        "height": f"{guessed.height / 10:g} m",
+        "weight": f"{guessed.weight / 10:g} kg",
+        "total": _total(guessed),
+        "match": {
+            "types": types,
+            "generation": _versus(secret.generation, guessed.generation),
+            "height": _versus(secret.height, guessed.height),
+            "weight": _versus(secret.weight, guessed.weight),
+            "total": _versus(_total(secret), _total(guessed)),
+        },
+    }
+
+
+def _answer_guess(session: Session, round_: QuizRound, state: dict, value: str, now: datetime) -> None:
+    pokemons = {p.id: p for p in _all(session)}
+    secret_id = state["answer"][0]
+    ids = recognize(value, list(pokemons.values()), {secret_id})
+    if not ids:
+        state["feedback"] = {"ok": False, "message": f"Je ne connais pas « {value} »."}
+        return
+    guessed = secret_id if secret_id in ids else ids[0]
+    if any(g["id"] == guessed for g in state["guesses"]):
+        state["feedback"] = {"ok": False, "message": "Déjà proposé."}
+        return
+    state["guesses"].append(compare_guess(pokemons[secret_id], pokemons[guessed]))
+    if guessed == secret_id:
+        state["found"] = [secret_id]
+        state["feedback"] = {"ok": True, "message": "Bravo !"}
+        _finish(round_, state, max(1, MODES[round_.mode]["base"] - state["wrong"]), now)
+        return
+    state["wrong"] += 1
+    state["feedback"] = {"ok": False, "message": f"Non, ce n'est pas {pokemons[guessed].name_fr}."}
+    if state["wrong"] >= state["maxWrong"]:
         _finish(round_, state, 0, now)
 
 
@@ -649,10 +751,16 @@ def view(session: Session, round_: QuizRound) -> dict:
         "points": round_.points,
         "solution": None,
     }
+    if "guesses" in state:
+        result["guesses"] = state["guesses"]
     if round_.finished:
         result["solution"] = [summary(pokemons[i]) for i in state["answer"] if i in pokemons]
         if "values" in state:
             result["values"] = state["values"]
+        if "choice" in state:  # choix : la ou les bonnes propositions, et celle choisie
+            right = state["choice"]
+            result["right"] = right if isinstance(right, list) else [right]
+            result["picked"] = state.get("picked")
         if "shared" in state:
             result["shared"] = TYPES_FR[state["shared"]]
         if round_.mode == "intrus":  # les types se devoilent a la fin

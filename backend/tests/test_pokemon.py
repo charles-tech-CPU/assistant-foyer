@@ -142,6 +142,8 @@ def test_statut_et_modes(client, pokedex):
         "compare",
         "evolution",
         "intrus",
+        "fort",
+        "devine",
         "tout",
     ]
     assert modes[0]["hints"][0] == {"kind": "image", "label": "Image en couleur"}
@@ -291,6 +293,90 @@ def test_duel_de_stats(client, pokedex, pick):
 
     r = start(client, "compare", generation=1)
     assert answer(client, r, "a")["points"] == 0
+
+
+def test_point_fort(client, pokedex, pick):
+    pick(1)  # Herbizarre : Attaque 62, la plus haute
+    r = start(client, "fort", generation=1)
+    q = r["question"]
+    assert q["prompt"] == "Quel est le point fort de Herbizarre ?"
+    assert (q["name"], q["types"]) == ("Herbizarre", ["Plante", "Poison"])
+    assert q["imageUrl"] == "https://img/2.png"
+    assert [(c["key"], c["name"]) for c in q["choices"]] == [
+        ("hp", "PV"),
+        ("attack", "Attaque"),
+        ("defense", "Défense"),
+        ("sp_attack", "Attaque Spéciale"),
+        ("sp_defense", "Défense Spéciale"),
+        ("speed", "Vitesse"),
+    ]
+    # Rien ne trahit la reponse avant la fin : ni les stats, ni la bonne proposition.
+    assert ("values" not in r, "right" not in r, r["availableHints"]) == (True, True, [])
+    r = answer(client, r, "hp")
+    assert (r["finished"], r["points"], r["feedback"]["ok"]) == (True, 0, False)
+    assert (r["right"], r["picked"]) == (["attack"], "hp")
+    assert r["values"] == {
+        "hp": "60", "attack": "62", "defense": "50", "sp_attack": "50", "sp_defense": "50", "speed": "50"
+    }  # fmt: skip
+
+    pick(1)
+    r = answer(client, start(client, "fort", generation=1), "attack")
+    assert (r["points"], r["feedback"]["message"]) == (2, "Bravo !")
+
+    # Egalite au sommet (Bulbizarre : Defense, Attaque Spe, Defense Spe et Vitesse a 50) : chacune compte.
+    pick(0)
+    r = answer(client, start(client, "fort", generation=1), "speed")
+    assert (r["points"], r["right"]) == (2, ["defense", "sp_attack", "sp_defense", "speed"])
+    assert scores(client)["fort"] == (4, 3, 2)
+    assert client.post(f"/api/pokemon/rounds/{r['id']}/answer", json={"answer": "hp"}).status_code == 409
+
+
+def test_devine_le(client, session, pokedex, pick):
+    salameche = session.get(Pokemon, 4)
+    salameche.height, salameche.weight = 6, 85
+    session.commit()
+    r = start(client, "devine", generation=1)  # secret : Bulbizarre (Plante/Poison, gen 1, total 294)
+    assert (r["kind"], r["maxWrong"], r["guesses"], r["availableHints"]) == ("guess", 8, [], [])
+    assert r["question"]["prompt"] == "Devine le Pokémon secret de la génération 1 !"
+
+    r = answer(client, r, "Salamèche")
+    guess = r["guesses"][0]
+    assert (guess["name"], guess["types"], guess["generation"]) == ("Salamèche", ["Feu"], 1)
+    assert (guess["height"], guess["weight"], guess["total"]) == ("0.6 m", "8.5 kg", 300)
+    assert guess["match"] == {
+        "types": "none", "generation": "equal", "height": "higher", "weight": "higher", "total": "lower"
+    }  # fmt: skip
+    assert (r["wrong"], r["feedback"]["message"], r["finished"]) == (1, "Non, ce n'est pas Salamèche.", False)
+    # La reponse reste cachee tant que la partie dure.
+    assert r["solution"] is None and r["found"] == []
+
+    assert answer(client, r, "Nidoran♀")["guesses"][-1]["match"]["types"] == "partial"
+    assert answer(client, r, "Herbizarre")["guesses"][-1]["match"] == {
+        "types": "exact", "generation": "equal", "height": "equal", "weight": "equal", "total": "lower"
+    }  # fmt: skip
+    assert answer(client, r, "Pichu")["guesses"][-1]["match"]["generation"] == "lower"  # secret plus ancien
+    # Nom inconnu ou deja propose : pas compte comme un essai.
+    assert answer(client, r, "Zorglub")["feedback"]["message"] == "Je ne connais pas « Zorglub »."
+    r = answer(client, r, "pichu")
+    assert (r["feedback"]["message"], r["wrong"], len(r["guesses"])) == ("Déjà proposé.", 4, 4)
+
+    r = answer(client, r, "Bulbizare")  # une faute toleree
+    assert (r["finished"], r["points"], r["feedback"]["ok"]) == (True, 4, True)  # 8 - 4 erreurs
+    assert r["guesses"][-1]["match"] == {
+        "types": "exact", "generation": "equal", "height": "equal", "weight": "equal", "total": "equal"
+    }  # fmt: skip
+    assert [p["name"] for p in r["solution"]] == ["Bulbizarre"]
+
+
+def test_devine_le_essais_epuises(client, pokedex, pick):
+    r = start(client, "devine")
+    for name in ["Herbizarre", "Florizarre", "Salamèche", "Reptincel", "Dracaufeu", "Carapuce", "Pikachu"]:
+        r = answer(client, r, name)
+    assert (r["wrong"], r["finished"]) == (7, False)
+    r = answer(client, r, "Pichu")
+    assert (r["finished"], r["points"], len(r["guesses"])) == (True, 0, 8)
+    assert [p["name"] for p in r["solution"]] == ["Bulbizarre"]
+    assert scores(client)["devine"] == (0, 1, 0)
 
 
 def test_evolutions(client, pokedex, pick):
