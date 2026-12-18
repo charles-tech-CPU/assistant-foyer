@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import inspect, select
 
 from app.db import init_engine, new_session
-from app.media import discover, igdb, importer
+from app.media import discover, igdb, importer, library
 from app.models import DiscoverSwipe, EpisodeView, Title
 from tests.conftest import CAL, NOW
 
@@ -1060,6 +1060,29 @@ def test_liste_des_episodes_a_voir(client, clock, tmdb_on):
     clock["now"] = datetime(2027, 2, 22, 6, 0, tzinfo=NOW.tzinfo)
     assert [(e["season"], e["episode"], e["date"]) for e in to_watch(client)["items"]] == [(3, 1, "2027-02-21")]
     assert to_watch(client, status="VU")["total"] == 0
+
+
+def test_rafraichir_remplit_les_dates_series_en_cours_d_abord(client, tmdb_on):
+    started = {}
+    for external in (80, 81, 82):  # TMDB ne donne encore aucune date
+        TV_OVERRIDES[external] = returning(external, f"Serie {external}")
+        started[external] = add(client, "SERIE", str(external))["id"]
+    episodes(client, started[82], 1, 1, True)  # la derniere ajoutee est la seule en cours
+    assert to_watch(client)["undated"] == 4
+
+    dates = seasons_dates(s1=["2020-01-10", "2020-01-17", "2020-01-24"], s2=["2021-01-25", "2021-02-01"])
+    for external in (80, 82):
+        TV_OVERRIDES[external] = {**returning(external, f"Serie {external}"), **dates}
+    TV_OVERRIDES[81] = 500  # une fiche en panne n'arrete pas les autres
+    stored = []
+    real_store = library._store
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(library, "_store", lambda s, title, *a: stored.append(title.id) or real_store(s, title, *a))
+        report = client.post("/api/media/refresh", params={"kind": "SERIE"}).json()
+    assert (report["refreshed"], report["failed"]) == (2, 1)
+    assert stored == [started[82], started[80], started[81]]
+    data = to_watch(client)
+    assert (data["total"], data["undated"], data["items"][0]["date"]) == (4, 0, "2020-01-17")
 
 
 def test_numerotation_continue_d_une_saison_a_l_autre(client, tmdb_on):

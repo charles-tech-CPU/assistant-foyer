@@ -10,6 +10,7 @@ jamais par son image : une fiche importee sans image (ou sans affiche TMDB) est 
 
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 import httpx
@@ -25,6 +26,7 @@ LOG = logging.getLogger(__name__)
 
 KINDS = ("FILM", "SERIE", "JEU")
 REFRESHABLE = ("tmdb", "igdb")
+TMDB_WORKERS = 8  # fiches lues en meme temps (environ 20 requetes par seconde, TMDB en accepte une quarantaine)
 STATUS_RANK = {"A_VOIR": 0, "EN_COURS": 1, "VU": 2, "TERMINE": 3}
 # Statuts "vu" : une serie terminee a ete vue elle aussi.
 SEEN = ("VU", "TERMINE")
@@ -140,13 +142,34 @@ def refresh(
     # L'episode annonce est sorti depuis la derniere lecture : la fiche est perimee.
     if not force and recent and not _announced_aired(title, now.date()):
         return False
+    return _store(session, title, _read(client, settings, _reading(title), now.date()), now)
+
+
+def _reading(title: Title) -> dict:
+    """Ce qu'il faut pour relire une fiche sans toucher a la base (utilisable dans un autre thread)."""
+    return {
+        "name": title.name,
+        "kind": title.kind,
+        "source": title.source,
+        "external_id": title.external_id,
+        "known_episodes": data_of(title).get("episodes"),
+    }
+
+
+def _read(client: httpx.Client, settings: Settings, reading: dict, today: date) -> tuple[dict, dict] | None:
+    """La fiche relue chez TMDB/IGDB ; None si la source ne repond pas."""
+    known = reading["known_episodes"]
     try:
-        known_episodes = data_of(title).get("episodes")
-        base, data = fetch(client, settings, title.kind, title.source, title.external_id, now.date(), known_episodes)
+        return fetch(client, settings, reading["kind"], reading["source"], reading["external_id"], today, known)
     except (*SOURCE_ERRORS, tmdb.NotConfiguredError) as e:
-        LOG.warning("Fiche %s non mise a jour : %s", title.name, e)
+        LOG.warning("Fiche %s non mise a jour : %s", reading["name"], e)
+        return None
+
+
+def _store(session: Session, title: Title, read: tuple[dict, dict] | None, now: datetime) -> bool:
+    if read is None:
         return False
-    _apply(title, base, data, now)
+    _apply(title, *read, now)
     reclassify_title(session, title, now)
     session.commit()
     return True
@@ -162,17 +185,31 @@ def refresh_all(
 ) -> dict:
     """
     Relit les fiches des titres suivis par quelqu'un (tache de 5h et bouton "Rafraichir") : les series a
-    chaque fois (nouveaux episodes), films et jeux seulement quand leur fiche est ancienne.
+    chaque fois (nouveaux episodes), films et jeux seulement quand leur fiche est ancienne. Les series en cours
+    passent d'abord, et TMDB est lu par plusieurs threads : une par une, 300 series prenaient pres de 2 minutes.
+    Seul ce thread-ci touche a la base, et chaque fiche est enregistree des qu'elle est lue.
     """
     query = select(Title).where(Title.source.in_(REFRESHABLE), Title.id.in_(select(PersonTitle.title_id)))
     if kind:
         query = query.where(Title.kind == kind)
+    old = naive(now) - timedelta(days=settings.media_refresh_days)
+    titles = [
+        t
+        for t in session.scalars(query.order_by(Title.id)).all()
+        if t.external_id and (t.kind == "SERIE" or not t.fetched_at or t.fetched_at <= old)
+    ]
+    watching = set(session.scalars(select(PersonTitle.title_id).where(PersonTitle.status == "EN_COURS")).all())
+    titles.sort(key=lambda t: t.id not in watching)
+
     report = {"refreshed": 0, "failed": 0}
-    for title in session.scalars(query.order_by(Title.id)).all():
-        stale = not title.fetched_at or naive(now) - title.fetched_at >= timedelta(days=settings.media_refresh_days)
-        if title.kind != "SERIE" and not stale:
-            continue
-        report["refreshed" if refresh(session, client, settings, title, now, force=True) else "failed"] += 1
+    # IGDB limite a 4 requetes par seconde : ses fiches restent lues une par une.
+    for source, workers in (("tmdb", TMDB_WORKERS), ("igdb", 1)):
+        batch = [t for t in titles if t.source == source]
+        readings = [_reading(t) for t in batch]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            reads = pool.map(lambda reading: _read(client, settings, reading, now.date()), readings)
+            for title, read in zip(batch, reads, strict=True):
+                report["refreshed" if _store(session, title, read, now) else "failed"] += 1
     report["reclassified"] = reclassify_all(session, now)
     return report
 

@@ -155,7 +155,7 @@ const refreshInfo = ref('')
 // Les fiches sont relues chaque matin a 5h ; ce bouton le fait tout de suite pour l'onglet affiche.
 async function refreshAll() {
   refreshing.value = true
-  refreshInfo.value = ''
+  refreshInfo.value = 'Relecture de toutes les fiches : la page se met à jour à la fin, dans quelques dizaines de secondes au plus.'
   try {
     const r = await api.refreshTitles(kind.value)
     const plural = r.refreshed > 1 ? 's' : ''
