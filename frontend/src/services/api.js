@@ -83,6 +83,20 @@ export default {
     client.get(`/learning/subjects/${subject}/lessons/${lesson}`, { params: { person } }).then(data),
   answerLesson: (subject, lesson, person, answers) =>
     client.post(`/learning/subjects/${subject}/lessons/${lesson}/answers`, { person, answers }).then(data),
+  // Correction d'une phrase (fon) par une locutrice native : corps = l'enregistrement audio (facultatif s'il en
+  // existe deja un), fr / target = textes corriges (vides = inchanges). Renvoie la lecon.
+  correctPhrase: (subject, lesson, phrase, person, { audio, fr, target }) =>
+    client.post(
+      `/learning/subjects/${subject}/lessons/${lesson}/phrases/${encodeURIComponent(phrase)}/correction`,
+      audio ?? new Blob([]),
+      {
+        params: { person, fr: fr || undefined, target: target || undefined },
+        headers: { 'Content-Type': audio?.type || 'application/octet-stream' }
+      }
+    ).then(data),
+  // version : date de la correction, pour ne pas reecouter un ancien enregistrement en cache
+  phraseAudioUrl: (phrase, version) =>
+    `${BASE_URL}/learning/phrases/${encodeURIComponent(phrase)}/audio?${new URLSearchParams({ v: version ?? '' })}`,
   // Parcours personnalise de l'enfant : sons etudies (modifiables), series d'exercices, correction
   getChildLearning: () => client.get('/learning/child').then(data),
   addChildSound: sound => client.post('/learning/child/sounds', sound).then(data),

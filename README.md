@@ -126,7 +126,7 @@ Onglet **Apprendre** : des leçons avec exercice corrigé, une progression par n
 | Matière | Niveaux | Exercices |
 |---|---|---|
 | Anglais, Espagnol | Débutant, Intermédiaire, Avancé | traduction à écrire et choix multiples générés à partir du vocabulaire, plus des questions de grammaire |
-| Fon | Débutant (salutations) ; suivants à venir | choix multiples seulement ; contenu issu d'une recherche web, **à vérifier** par une locutrice native |
+| Fon | Débutant (salutations) ; suivants à venir | choix multiples seulement ; contenu issu d'une recherche web, **à vérifier** par une locutrice native : bouton « Corriger » par phrase (enregistrement audio + textes corrigés, qui remplacent l'original dans la leçon et l'exercice) |
 | Word, Excel, PowerPoint | Débutant, Intermédiaire, Avancé, Expert | quiz à choix multiples avec explication (version française de Microsoft 365) |
 
 ## Livres
@@ -267,6 +267,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `JOBSEARCH_SHEET_URL` | (vide) | adresse CSV du Google Sheet publié (page Emploi) ; vide = fonctionnalité non configurée |
 | `JOBSEARCH_REFRESH_HOURS` | `6` | intervalle de relecture du Sheet |
 | `JOBSEARCH_DIR` | (dossier de la base, `/data` en prod) | où ranger le CV |
+| `FON_AUDIO_DIR` | (dossier de la base, `/data` en prod) | où ranger les enregistrements des corrections du fon (sous-dossier `fon-audio`) |
 | `JOBSEARCH_PERSON_NAME` | (vide) | prénom affiché sur la page (« CV de … »), à définir sur le serveur |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | (vide) | identifiant OAuth « Application Web » de Google Cloud ; vides = tri des mails non configuré |
 | `GMAIL_REDIRECT_URI` | (vide) | adresse de retour OAuth, déclarée telle quelle chez Google (ex. `https://serveur-foyer.tail0af124.ts.net:8389/api/gmail/oauth/callback`) |

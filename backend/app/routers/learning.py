@@ -6,19 +6,23 @@ du foyer (id de calendrier-foyer). Le contenu est dans le code (app/learning/con
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_now
-from app.learning import engine
+from app.learning import corrections, engine
 
 router = APIRouter(prefix="/api/learning", tags=["apprentissage"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 NowDep = Annotated[datetime, Depends(get_now)]
 PersonDep = Annotated[int, Query()]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+TextQuery = Annotated[str | None, Query(max_length=corrections.TEXT_MAX_LENGTH)]
 
 NOT_FOUND = {404: {"description": "Matiere ou lecon inconnue"}}
 LOCKED = {409: {"description": "Niveau pas encore ouvert pour cette personne"}}
@@ -60,3 +64,61 @@ def get_lesson(subject: str, lesson: str, session: SessionDep, person: PersonDep
 def answer_lesson(subject: str, lesson: str, body: AnswersIn, session: SessionDep, now: NowDep) -> dict:
     """Corrige l'exercice (une reponse par question, dans l'ordre) et enregistre la progression."""
     return _call(lambda: engine.submit(session, subject, lesson, body.person, body.answers, now))
+
+
+@router.post(
+    "/subjects/{subject}/lessons/{lesson}/phrases/{phrase}/correction",
+    status_code=status.HTTP_201_CREATED,
+    responses={**NOT_FOUND, **LOCKED, 422: {"description": "Correction refusee (audio manquant, format...)"}},
+)
+async def correct_phrase(
+    subject: str,
+    lesson: str,
+    phrase: str,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    now: NowDep,
+    person: PersonDep,
+    fr: TextQuery = None,
+    target: TextQuery = None,
+) -> dict:
+    """
+    Correction d'une phrase par une locutrice native : corps de la requete = l'enregistrement audio (type dans
+    Content-Type, obligatoire la premiere fois), fr / target = textes corriges (facultatifs). Renvoie la lecon.
+    """
+    content = await request.body()
+
+    def save():
+        found = engine.subject_of(subject)
+        try:
+            corrections.save(
+                session,
+                settings,
+                found,
+                engine.lesson_of(found, lesson),
+                phrase,
+                fr,
+                target,
+                content,
+                request.headers.get("content-type", ""),
+                now,
+            )
+        except LookupError as e:
+            raise engine.LearningError(str(e)) from e
+        return engine.lesson_view(session, subject, lesson, person)
+
+    try:
+        return _call(save)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+
+@router.get("/phrases/{phrase}/audio", responses={404: {"description": "Pas d'enregistrement"}})
+def phrase_audio(phrase: str, session: SessionDep, settings: SettingsDep) -> FileResponse:
+    """L'enregistrement de la phrase corrigee."""
+    row = corrections.by_key(session, [phrase]).get(phrase)
+    path = corrections.audio_file(settings, row)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Pas d'enregistrement pour cette phrase.")
+    return FileResponse(path, media_type=row.audio_type or "application/octet-stream")

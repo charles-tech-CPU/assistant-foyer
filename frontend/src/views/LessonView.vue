@@ -10,7 +10,10 @@
 
   <template v-if="lesson">
     <p class="muted">{{ lesson.subject.label }} · {{ lesson.level.label }}</p>
-    <p v-if="lesson.subject.toVerify" class="warning">⚠️ {{ lesson.subject.toVerify }}</p>
+    <!-- Contenu a verifier (fon) : l'avertissement est porte par chaque phrase pas encore corrigee. -->
+    <p v-if="lesson.subject.correctable && lesson.items.length" class="muted small">
+      Phrases vérifiées par une locutrice native : {{ verified }} / {{ lesson.items.length }}
+    </p>
 
     <!-- Lecon -->
     <section class="card">
@@ -21,20 +24,51 @@
           <tr><th scope="col">Français</th><th scope="col">{{ lesson.subject.label }}</th></tr>
         </thead>
         <tbody>
-          <tr v-for="(item, i) in lesson.items" :key="i">
-            <td>{{ item.fr }}</td>
-            <td>
-              <span class="target">{{ item.target.join(' · ') }}</span>
-              <button
-                v-if="canListen"
-                type="button"
-                class="secondary listen"
-                :aria-label="`Écouter ${item.target[0]}`"
-                @click="speak(item.target[0], lesson.subject.speech)"
-              >🔊</button>
-              <span v-if="item.note" class="muted note">{{ item.note }}</span>
-            </td>
-          </tr>
+          <template v-for="(item, i) in lesson.items" :key="item.key ?? i">
+            <tr>
+              <td>{{ item.fr }}</td>
+              <td>
+                <span class="target">{{ item.target.join(' · ') }}</span>
+                <!-- Phrase corrigee : l'enregistrement de la locutrice ; sinon la voix du navigateur (si la langue en a une). -->
+                <button
+                  v-if="item.hasAudio"
+                  type="button"
+                  class="secondary listen"
+                  :aria-label="`Écouter ${item.target[0]}`"
+                  @click="playRecording(item)"
+                >🔊</button>
+                <button
+                  v-else-if="canListen"
+                  type="button"
+                  class="secondary listen"
+                  :aria-label="`Écouter ${item.target[0]}`"
+                  @click="speak(item.target[0], lesson.subject.speech)"
+                >🔊</button>
+                <span v-if="item.note" class="muted note">{{ item.note }}</span>
+                <span v-if="lesson.subject.toVerify && !item.corrected" class="to-verify" :title="lesson.subject.toVerify">
+                  ⚠️ à vérifier
+                </span>
+                <span v-else-if="item.corrected" class="verified">✓ vérifiée</span>
+                <button
+                  v-if="lesson.subject.correctable && item.key && editing !== item.key"
+                  type="button"
+                  class="secondary fix"
+                  @click="editing = item.key"
+                >Corriger</button>
+              </td>
+            </tr>
+            <tr v-if="editing === item.key">
+              <td colspan="2">
+                <PhraseCorrection
+                  :item="item"
+                  :language-label="lesson.subject.label"
+                  :saving="saving"
+                  @save="saveCorrection(item, $event)"
+                  @cancel="editing = null"
+                />
+              </td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </section>
@@ -109,6 +143,7 @@
 // Une lecon : contenu (vocabulaire a ecouter) puis exercice corrige par le serveur, score enregistre.
 import { computed, onMounted, ref, watch } from 'vue'
 import PersonPicker from '../components/PersonPicker.vue'
+import PhraseCorrection from '../components/PhraseCorrection.vue'
 import { loadPersons, personId } from '../media'
 import api, { errorMessage } from '../services/api'
 import { canSpeak, speak } from '../speech'
@@ -123,6 +158,33 @@ const answers = ref([])
 const result = ref(null)
 const busy = ref(false)
 const error = ref('')
+
+const editing = ref(null)
+const saving = ref(false)
+const verified = computed(() => lesson.value?.items.filter(i => i.corrected).length ?? 0)
+
+// Correction envoyee : la lecon revient avec les textes corriges, et l'exercice (reconstruit) repart a zero.
+async function saveCorrection(item, correction) {
+  saving.value = true
+  try {
+    lesson.value = await api.correctPhrase(props.subjectKey, props.lessonKey, item.key, personId.value, correction)
+    answers.value = lesson.value.questions.map(() => '')
+    result.value = null
+    editing.value = null
+    error.value = ''
+  } catch (e) {
+    error.value = errorMessage(e, "Impossible d'enregistrer la correction.")
+  } finally {
+    saving.value = false
+  }
+}
+
+let player = null
+function playRecording(item) {
+  player?.pause()
+  player = new Audio(api.phraseAudioUrl(item.key, item.correctedAt))
+  player.play().catch(() => { error.value = "Impossible de lire l'enregistrement." })
+}
 
 const canListen = computed(() => canSpeak() && !!lesson.value?.subject.speech)
 const answered = computed(() => answers.value.filter(a => a && String(a).trim()).length)
@@ -177,13 +239,15 @@ onMounted(async () => {
 
 <style scoped>
 .back { margin-right: 6px; }
-.warning { background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: 10px; padding: 10px 14px; font-weight: 600; }
 .card { margin-bottom: 16px; }
 .card h3 { margin-top: 0; }
 .items { width: 100%; border-collapse: collapse; }
 .items th, .items td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .target { font-weight: 700; }
 .listen { min-height: 0; padding: 2px 8px; margin-left: 8px; font-size: 16px; }
+.fix { min-height: 0; padding: 2px 10px; margin-left: 8px; font-size: 14px; }
+.to-verify { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--warning-bg); border: 1px solid var(--warning-border); }
+.verified { display: inline-block; margin-left: 8px; font-size: 13px; font-weight: 700; color: var(--success); }
 .note { display: block; font-size: 14px; margin-top: 2px; }
 .questions { display: flex; flex-direction: column; gap: 12px; }
 .question { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0; }

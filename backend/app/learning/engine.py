@@ -9,6 +9,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.learning import corrections
 from app.learning.catalog import CHOICE, Lesson, Level, Question, Subject
 from app.learning.content import SUBJECTS
 from app.models import LearningProgress
@@ -25,6 +26,14 @@ class LearningError(ValueError):
 
 class LockedError(ValueError):
     """Niveau pas encore ouvert pour cette personne (409)."""
+
+
+def lesson_of(subject: Subject, lesson_key: str) -> Lesson:
+    """La lecon du catalogue (textes d'origine), sans verifier le niveau."""
+    found = subject.lesson(lesson_key)
+    if found is None:
+        raise LearningError(f"Leçon inconnue : {lesson_key}")
+    return found[1]
 
 
 def subject_of(key: str) -> Subject:
@@ -105,6 +114,8 @@ def _subject_summary(s: Subject) -> dict:
         "description": s.description,
         "toVerify": s.to_verify or None,
         "speech": s.speech or None,
+        # Phrases a faire corriger par une locutrice native (bouton "Corriger" sur chaque ligne).
+        "correctable": corrections.correctable(s),
     }
 
 
@@ -158,26 +169,41 @@ def _find(session: Session, key: str, lesson_key: str, person: int) -> tuple[Sub
     if not unlocked[index]:
         previous = subject.levels[index - 1].label
         raise LockedError(f"Niveau {level.label} pas encore ouvert : termine d'abord le niveau {previous}.")
-    return subject, level, lesson
+    # Textes corriges en base (fon) : ils remplacent ceux du catalogue, dans la lecon comme dans l'exercice.
+    return subject, level, corrections.corrected_lesson(session, lesson)
 
 
 def lesson_view(session: Session, key: str, lesson_key: str, person: int) -> dict:
     """La lecon et son exercice, sans les reponses."""
     subject, level, lesson = _find(session, key, lesson_key, person)
     row = _progress(session, person, key).get((key, lesson_key))
+    fixes = corrections.by_key(session, [i.key for i in lesson.items if i.key])
     return {
         "subject": _subject_summary(subject),
         "level": {"key": level.key, "label": level.label},
         "key": lesson.key,
         "title": lesson.title,
         "intro": lesson.intro,
-        "items": [{"fr": i.fr, "target": i.variants, "note": i.note or None} for i in lesson.items],
+        "items": [_item_view(i, fixes.get(i.key)) for i in lesson.items],
         "questions": [
             {"index": n, "kind": q.kind, "prompt": q.prompt, "choices": list(q.choices)}
             for n, q in enumerate(lesson.questions)
         ],
         "bestScore": row.best_score if row else None,
         "passPercent": PASS_PERCENT,
+    }
+
+
+def _item_view(item, fix) -> dict:
+    """Une phrase de la lecon ; corrigee : date et version de l'audio (pour l'ecouter)."""
+    return {
+        "key": item.key or None,
+        "fr": item.fr,
+        "target": item.variants,
+        "note": item.note or None,
+        "corrected": fix is not None,
+        "correctedAt": fix.corrected_at.isoformat(timespec="minutes") if fix else None,
+        "hasAudio": bool(fix and fix.audio_path),
     }
 
 

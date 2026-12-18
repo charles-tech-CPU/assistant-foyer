@@ -8,6 +8,8 @@ Catalogue des matieres, ecrit dans le code (app/learning/content) : versionne, r
 """
 
 import random
+import re
+import unicodedata
 from dataclasses import dataclass, field
 
 TEXT, CHOICE = "text", "choice"
@@ -21,6 +23,8 @@ class Item:
     fr: str
     target: str
     note: str = ""
+    # Identifiant stable de la phrase (lecon + francais d'origine) : les corrections en base s'y rattachent.
+    key: str = ""
 
     @property
     def variants(self) -> list[str]:
@@ -43,6 +47,10 @@ class Lesson:
     intro: str
     items: tuple[Item, ...] = ()
     questions: tuple[Question, ...] = ()
+    # Lecon de langue : de quoi la reconstruire avec les corrections en base (app/learning/corrections.py).
+    draft: "LessonDraft | None" = field(default=None, compare=False)
+    target_label: str = ""
+    written: bool = True
 
 
 @dataclass(frozen=True)
@@ -85,13 +93,31 @@ class LessonDraft:
     extra: list[Question] = field(default_factory=list)
 
 
-def language_lesson(draft: LessonDraft, target_label: str, written: bool = True) -> Lesson:
+def phrase_key(lesson_key: str, fr: str) -> str:
+    """'fon-salutations', 'Bonjour / Bonsoir' -> 'fon-salutations:bonjour-bonsoir'."""
+    plain = unicodedata.normalize("NFKD", fr).encode("ascii", "ignore").decode().casefold()
+    return f"{lesson_key}:{re.sub(r'[^a-z0-9]+', '-', plain).strip('-')}"
+
+
+def language_lesson(
+    draft: LessonDraft,
+    target_label: str,
+    written: bool = True,
+    corrections: dict[str, tuple[str | None, str | None]] | None = None,
+) -> Lesson:
     """
     Exercice d'une lecon de langue : une question par expression, en alternant traduction a ecrire
     (francais -> langue) et choix multiple (langue -> francais), puis les questions ecrites a la main.
     written=False : choix multiples seulement (orthographe pas encore sure, ex. fon), dans les deux sens.
+    corrections : par phrase (phrase_key), francais et/ou langue corriges qui remplacent le texte d'origine ;
+    le tirage reste le meme (meme graine), seuls les textes changent.
     """
-    items = tuple(Item(*row) for row in draft.items)
+    items = []
+    for row in draft.items:
+        item = Item(*row, key=phrase_key(draft.key, row[0]))
+        fr, target = (corrections or {}).get(item.key, (None, None))
+        items.append(Item(fr or item.fr, target or item.target, item.note, item.key))
+    items = tuple(items)
     rng = random.Random(draft.key)  # meme exercice a chaque fois pour une lecon donnee
     questions: list[Question] = []
     for i, item in enumerate(items):
@@ -125,7 +151,7 @@ def language_lesson(draft: LessonDraft, target_label: str, written: bool = True)
             questions.append(
                 Question(CHOICE, f"Que veut dire « {item.variants[0]} » ?", (item.fr,), tuple(choices), _explain(item))
             )
-    return Lesson(draft.key, draft.title, draft.intro, items, (*questions, *draft.extra))
+    return Lesson(draft.key, draft.title, draft.intro, items, (*questions, *draft.extra), draft, target_label, written)
 
 
 def _explain(item: Item) -> str:

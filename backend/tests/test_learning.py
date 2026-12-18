@@ -143,7 +143,15 @@ def test_lecon_sans_les_reponses(client):
     lesson = client.get("/api/learning/subjects/anglais/lessons/en-salutations", params={"person": ME}).json()
     assert lesson["title"] == "Salutations"
     assert lesson["level"] == {"key": "debutant", "label": "Débutant"}
-    assert lesson["items"][0] == {"fr": "Bonjour", "target": ["Hello", "Hi"], "note": None}
+    assert lesson["items"][0] == {
+        "key": "en-salutations:bonjour",
+        "fr": "Bonjour",
+        "target": ["Hello", "Hi"],
+        "note": None,
+        "corrected": False,
+        "correctedAt": None,
+        "hasAudio": False,
+    }
     assert lesson["questions"][0] == {
         "index": 0,
         "kind": "text",
@@ -234,3 +242,99 @@ def test_migration_table_creee(tmp_path, settings):
 
     engine_ = init_engine(f"sqlite:///{tmp_path / 'a.db'}")
     assert "learning_progress" in inspect(engine_).get_table_names()
+
+
+# ----- Corrections du fon par une locutrice native -----
+
+FON_LESSON = "/api/learning/subjects/fon/lessons/fon-salutations"
+MERCI = "fon-salutations:merci"
+
+
+def fon_lesson(client):
+    r = client.get(FON_LESSON, params={"person": ME})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def correct(client, phrase, audio=b"", content_type="audio/webm;codecs=opus", **texts):
+    return client.post(
+        f"{FON_LESSON}/phrases/{phrase}/correction",
+        params={"person": ME, **texts},
+        content=audio,
+        headers={"Content-Type": content_type},
+    )
+
+
+def test_correction_d_une_phrase_de_fon(client, settings, tmp_path):
+    settings.fon_audio_dir = str(tmp_path)
+    lesson = fon_lesson(client)
+    assert lesson["subject"]["correctable"] is True
+    merci = next(i for i in lesson["items"] if i["fr"] == "Merci")
+    assert (merci["key"], merci["corrected"], merci["hasAudio"]) == (MERCI, False, False)
+    assert client.get(f"/api/learning/phrases/{MERCI}/audio").status_code == 404
+
+    # La premiere fois, l'enregistrement est obligatoire.
+    assert correct(client, MERCI, target="Awa dio").status_code == 422
+    assert correct(client, MERCI, b"son", content_type="text/plain").status_code == 422
+    assert correct(client, "fon-salutations:inconnue", b"son").status_code == 404
+    r = client.post(
+        "/api/learning/subjects/anglais/lessons/en-salutations/phrases/en-salutations:bonjour/correction",
+        params={"person": ME},
+        content=b"son",
+        headers={"Content-Type": "audio/webm"},
+    )
+    assert r.status_code == 422  # l'anglais ne se corrige pas
+
+    r = correct(client, MERCI, b"voix-1", target="Awa dio")
+    assert r.status_code == 201, r.text
+    merci = next(i for i in r.json()["items"] if i["key"] == MERCI)
+    assert (merci["fr"], merci["target"], merci["corrected"], merci["hasAudio"]) == ("Merci", ["Awa dio"], True, True)
+    assert merci["correctedAt"] == "2027-01-19T06:00"
+    audio = client.get(f"/api/learning/phrases/{MERCI}/audio")
+    assert (audio.status_code, audio.content, audio.headers["content-type"]) == (200, b"voix-1", "audio/webm")
+    first_file = next((tmp_path / "fon-audio").iterdir())
+    assert first_file.suffix == ".webm"
+
+    # Les autres phrases restent "a verifier".
+    others = [i for i in r.json()["items"] if i["key"] != MERCI]
+    assert not any(i["corrected"] for i in others)
+
+    # Texte corrige sans reenregistrer : l'audio est garde ; un nouvel audio remplace l'ancien fichier.
+    r = correct(client, MERCI, fr="Merci (à quelqu'un)")
+    merci = next(i for i in r.json()["items"] if i["key"] == MERCI)
+    assert (merci["fr"], merci["target"], merci["hasAudio"]) == ("Merci (à quelqu'un)", ["Awa dio"], True)
+    correct(client, MERCI, b"voix-2", content_type="audio/mp4")
+    files = list((tmp_path / "fon-audio").iterdir())
+    assert len(files) == 1 and files[0].suffix == ".m4a" and files[0] != first_file
+    assert client.get(f"/api/learning/phrases/{MERCI}/audio").content == b"voix-2"
+
+
+def test_exercice_de_fon_avec_le_texte_corrige(client, settings, tmp_path):
+    settings.fon_audio_dir = str(tmp_path)
+    before = fon_lesson(client)["questions"]
+    correct(client, MERCI, b"voix", target="Awa dio", fr="Merci bien")
+    after = fon_lesson(client)["questions"]
+    texts = [" ".join([q["prompt"], *q["choices"]]) for q in after]
+    # Plus aucune trace de l'ancien texte (ni en question, ni en proposition) : le texte corrige le remplace.
+    assert not any("Awadjidji" in t for t in texts)
+    assert any("Awa dio" in t for t in texts)
+    assert any("Merci bien" in t for t in texts)
+    assert sum("Awadjidji" in " ".join([q["prompt"], *q["choices"]]) for q in before) > 0
+    # Meme tirage : seuls les textes changent.
+    assert [q["kind"] for q in after] == [q["kind"] for q in before]
+    assert len(after) == len(before)
+
+    # La correction attend les textes corriges : toutes les bonnes reponses donnent 100 %.
+    from app.db import new_session
+    from app.learning import corrections
+
+    with new_session() as s:
+        lesson = corrections.corrected_lesson(s, SUBJECTS["fon"].lesson("fon-salutations")[1])
+    answers = [q.answers[0] for q in lesson.questions]
+    assert any(a in ("Awa dio", "Merci bien") for a in answers)
+    result = submit(client, "fon", "fon-salutations", answers)
+    assert (result["score"], result["passed"]) == (100, True)
+    # L'ancienne reponse n'est plus la bonne.
+    explanations = " ".join(r["explanation"] or "" for r in result["results"])
+    assert "« Merci bien » se dit « Awa dio » »" not in explanations
+    assert "« Merci bien » se dit « Awa dio »." in explanations

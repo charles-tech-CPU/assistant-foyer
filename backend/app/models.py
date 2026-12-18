@@ -168,6 +168,24 @@ class QuizRound(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
+class FonPhraseCorrection(Base):
+    """
+    Correction d'une phrase de lecon par une locutrice native (fon) : francais et/ou fon corriges, qui remplacent
+    le texte d'app/learning/content a l'affichage et dans l'exercice, et son enregistrement audio (fichier dans
+    FON_AUDIO_DIR, audio_path = nom du fichier). Une ligne par phrase (catalog.phrase_key), remplacee a chaque envoi.
+    """
+
+    __tablename__ = "fon_phrase_correction"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    phrase_key: Mapped[str] = mapped_column(String(200), unique=True)
+    fr: Mapped[str] = mapped_column(String(200), nullable=True)
+    target: Mapped[str] = mapped_column(String(200), nullable=True)
+    audio_path: Mapped[str] = mapped_column(String(300), nullable=True)
+    audio_type: Mapped[str] = mapped_column(String(50), nullable=True)
+    corrected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class LearningProgress(Base):
     """
     Progression d'une personne du foyer sur une lecon d'apprentissage (app/learning) : meilleur score,
