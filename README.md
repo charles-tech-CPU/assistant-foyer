@@ -193,7 +193,7 @@ de frappe tolérée et signalée) avec en plus les accents et traits d'union oub
 
 ### Aventure dont l'enfant est le héros
 
-Onglet **Aventure** (bonus, à part de la séance) : l'enfant répartit quelques points entre des caractéristiques, puis
+Carte **Aventure** de la page Apprendre, à côté de « Lecture et nombres » (route `/apprendre/aventure`) : l'enfant répartit quelques points entre des caractéristiques, puis
 lit l'histoire et choisit. Un choix peut lancer un dé (1 à 6 + points, comparé à une difficulté) ; le résultat change la
 façon dont la scène se raconte, jamais la possibilité de continuer. La partie est gardée en base (`child_adventure`).
 
@@ -208,7 +208,7 @@ demande : pas besoin de redémarrer. Sans histoire là-bas, la démonstration
 - Choix sans dé : `label`, `goto`, `text` facultatif. Avec dé : `label`, `stat`, `difficulty` (2 à 12), `success` et
   `otherwise` (chacun `text` et `goto`).
 - `{prenom}` est remplacé par `CHILD_NAME`. Un fichier mal écrit (suite inconnue, aucune fin possible, champ inconnu…)
-  est signalé dans l'onglet, sans gêner les autres.
+  est signalé sur la page, sans gêner les autres.
 - API `/api/learning/adventures` : `GET`, `GET /{histoire}`, `POST /{histoire}/start`, `POST /{histoire}/advance`.
 
 ## Page Emploi (hors navigation)

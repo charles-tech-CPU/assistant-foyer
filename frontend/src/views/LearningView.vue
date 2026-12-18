@@ -23,6 +23,14 @@
           <template v-else>Pas encore d'exercice cette semaine.</template>
         </span>
       </router-link>
+      <router-link to="/apprendre/aventure" class="card subject child">
+        <div class="subject-head">
+          <span class="icon" aria-hidden="true">🗺️</span>
+          <strong>Aventure</strong>
+        </div>
+        <span class="muted small">Une histoire à lire, des choix à faire et un dé à lancer.</span>
+        <span v-if="adventureStatus" class="small">{{ adventureStatus }}</span>
+      </router-link>
     </div>
   </section>
 
@@ -51,14 +59,24 @@
 
 <script setup>
 // Matieres d'apprentissage (langues, bureautique) avec la progression de la personne choisie.
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import { loadPersons, personId } from '../media'
 import api, { errorMessage } from '../services/api'
 
 const groups = ref([])
 const child = ref(null)
+const stories = ref([])
 const error = ref('')
+
+// Ou en est l'aventure : l'histoire commencee, sinon la premiere a decouvrir.
+const adventureStatus = computed(() => {
+  const started = stories.value.find(s => s.chapter && !s.finished)
+  if (started) return `En cours : ${started.chapter}`
+  const fresh = stories.value.find(s => !s.chapter)
+  if (fresh) return `À découvrir : ${fresh.title}`
+  return stories.value.length ? 'Aventure finie, bravo !' : ''
+})
 
 async function load() {
   if (!personId.value) return
@@ -73,6 +91,7 @@ async function load() {
 watch(personId, () => { void load() })
 onMounted(async () => {
   api.getChildLearning().then(data => { child.value = data }).catch(() => { child.value = null })
+  api.getAdventures().then(data => { stories.value = data.stories }).catch(() => { stories.value = [] })
   try {
     await loadPersons()
   } catch (e) {

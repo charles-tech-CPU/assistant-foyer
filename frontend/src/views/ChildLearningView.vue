@@ -29,9 +29,6 @@
 
     <ChildSession v-if="tab === 'seance'" @answered="refreshWeek" />
 
-    <!-- Activite bonus, a part de la seance -->
-    <ChildAdventure v-else-if="tab === 'aventure'" @answered="refreshWeek" />
-
     <!-- Entrainement libre, par matiere -->
     <ChildExercises v-else-if="tab === 'francais' || tab === 'maths'" :key="tab" :subject="tab" @answered="refreshWeek" />
 
@@ -97,7 +94,6 @@
 // Parcours personnalise de l'enfant : la seance du jour en blocs, l'entrainement libre (francais, maths),
 // et les sons vus en classe, a ajouter au fur et a mesure. Pas de niveaux : tout vient du contenu deja vu.
 import { computed, onMounted, reactive, ref } from 'vue'
-import ChildAdventure from '../components/ChildAdventure.vue'
 import ChildExercises from '../components/ChildExercises.vue'
 import ChildSession from '../components/ChildSession.vue'
 import api, { errorMessage } from '../services/api'
@@ -106,7 +102,6 @@ import { canSpeak, speak } from '../speech'
 
 const TABS = [
   { key: 'seance', label: '🌟 Séance du jour' },
-  { key: 'aventure', label: '🗺️ Aventure' },
   { key: 'francais', label: '📖 Français libre' },
   { key: 'maths', label: '🔢 Maths libre' },
   { key: 'sons', label: '✏️ Sons' }

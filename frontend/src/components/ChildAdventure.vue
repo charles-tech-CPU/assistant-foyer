@@ -53,7 +53,7 @@
       <h4>{{ node.title }}</h4>
       <StoryText :paragraphs="node.text" />
 
-      <ChildExercise v-if="node.reading && !hasRead" :key="node.key" :exercise="node.reading" @answered="emit('answered')" @next="hasRead = true" />
+      <ChildExercise v-if="node.reading && !hasRead" :key="node.key" :exercise="node.reading" @next="hasRead = true" />
       <template v-else>
         <StoryText v-if="node.after.length" :paragraphs="node.after" />
         <div v-if="node.end" class="end">
@@ -82,8 +82,6 @@ import ChildExercise from './ChildExercise.vue'
 import MascotFriend from './MascotFriend.vue'
 import StoryText from './StoryText.vue'
 import api, { errorMessage } from '../services/api'
-
-const emit = defineEmits(['answered'])
 
 const stories = ref([])
 const problems = ref([])
