@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.learning import adventure
-from app.models import ChildAttempt
+from app.models import ChildAdventure, ChildAttempt
 
 BASE = "/api/learning/adventures"
 POINTS = {"courage": 2, "force": 0, "ruse": 3}
@@ -78,6 +78,19 @@ def test_histoire_de_demonstration_jusqu_au_bout(client, session, die):
     assert client.get(BASE).json()["stories"][0]["finished"] is True
     assert advance(client, "fin").json()["game"]["node"]["key"] == "fin"
     assert start(client).json()["game"]["node"]["key"] == "bois"  # on peut recommencer
+
+
+def test_effacer_la_partie(client, own_folder, session):
+    for name in ("une", "deux"):
+        (own_folder / f"{name}.json").write_text(json.dumps(demo()), encoding="utf-8")
+        start(client, key=name)
+        advance(client, "bois", 1, key=name)
+    assert client.delete(f"{BASE}/une/game").json()["game"] is None
+    assert client.get(f"{BASE}/une").json()["game"] is None
+    assert session.query(ChildAdventure).one().story == "deux"  # l'autre partie est gardee
+    assert client.delete(f"{BASE}/une/game").status_code == 200  # deja effacee : sans effet
+    assert client.delete(f"{BASE}/inconnue/game").status_code == 404
+    assert start(client, key="une").json()["game"]["node"]["key"] == "bois"
 
 
 def test_choix_sans_jet(client):

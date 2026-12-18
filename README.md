@@ -195,7 +195,8 @@ de frappe tolérée et signalée) avec en plus les accents et traits d'union oub
 
 Carte **Aventure** de la page Apprendre, à côté de « Lecture et nombres » (route `/apprendre/aventure`) : l'enfant répartit quelques points entre des caractéristiques, puis
 lit l'histoire et choisit. Un choix peut lancer un dé (1 à 6 + points, comparé à une difficulté) ; le résultat change la
-façon dont la scène se raconte, jamais la possibilité de continuer. La partie est gardée en base (`child_adventure`).
+façon dont la scène se raconte, jamais la possibilité de continuer. La partie est gardée en base (`child_adventure`, une par histoire) ; **Recommencer
+l'aventure** l'efface, après confirmation, et repart de la répartition des points.
 
 Moteur générique (`app/learning/adventure.py`) ; **une histoire = un fichier JSON** dans `ADVENTURES_DIR`
 (`/data/adventures` en prod, soit `/var/lib/assistant-foyer/adventures` sur le serveur), hors du dépôt. Relu à chaque
@@ -209,7 +210,8 @@ demande : pas besoin de redémarrer. Sans histoire là-bas, la démonstration
   `otherwise` (chacun `text` et `goto`).
 - `{prenom}` est remplacé par `CHILD_NAME`. Un fichier mal écrit (suite inconnue, aucune fin possible, champ inconnu…)
   est signalé sur la page, sans gêner les autres.
-- API `/api/learning/adventures` : `GET`, `GET /{histoire}`, `POST /{histoire}/start`, `POST /{histoire}/advance`.
+- API `/api/learning/adventures` : `GET`, `GET /{histoire}`, `POST /{histoire}/start`, `POST /{histoire}/advance`,
+  `DELETE /{histoire}/game` (efface la partie).
 
 ## Page Emploi (hors navigation)
 

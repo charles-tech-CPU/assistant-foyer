@@ -56,6 +56,12 @@ def start(key: str, body: StartIn, session: SessionDep, settings: SettingsDep, n
     return _call(lambda: adventure.start(session, settings, key, body.stats, now))
 
 
+@router.delete("/{key}/game", responses=NOT_FOUND)
+def reset(key: str, session: SessionDep, settings: SettingsDep) -> dict:
+    """Efface la partie en cours (ou finie) de cette histoire, et elle seule."""
+    return _call(lambda: adventure.reset(session, settings, key))
+
+
 @router.post("/{key}/advance", responses={**NOT_FOUND, **REFUSED})
 def advance(key: str, body: AdvanceIn, session: SessionDep, settings: SettingsDep, now: NowDep) -> dict:
     """Fait un choix (jet de de compris) ou passe a la suite."""

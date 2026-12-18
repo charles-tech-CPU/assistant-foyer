@@ -280,6 +280,16 @@ def start(session: Session, settings: Settings, key: str, stats: dict[str, int],
     return view(session, settings, key)
 
 
+def reset(session: Session, settings: Settings, key: str) -> dict:
+    """Efface la partie gardee : l'histoire repart de la repartition des points. Sans partie, rien ne change."""
+    story_of(settings, key)
+    row = session.scalars(select(ChildAdventure).where(ChildAdventure.story == key)).first()
+    if row is not None:
+        session.delete(row)
+        session.commit()
+    return view(session, settings, key)
+
+
 def advance(session: Session, settings: Settings, key: str, node_key: str, choice: int | None, now: datetime) -> dict:
     """
     Suite de l'histoire depuis le chapitre `node_key` : le choix fait (avec son jet de de), ou « Continuer ».

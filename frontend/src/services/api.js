@@ -107,6 +107,7 @@ export default {
   getAdventures: () => client.get('/learning/adventures').then(data),
   getAdventure: key => client.get(`/learning/adventures/${key}`).then(data),
   startAdventure: (key, stats) => client.post(`/learning/adventures/${key}/start`, { stats }).then(data),
+  resetAdventure: key => client.delete(`/learning/adventures/${key}/game`).then(data),
   advanceAdventure: (key, node, choice) => client.post(`/learning/adventures/${key}/advance`, { node, choice }).then(data),
   // Seance du jour en blocs (gardee pour reprendre) ; POST : une autre, une fois la premiere finie
   getChildSession: () => client.get('/learning/child/session').then(data),

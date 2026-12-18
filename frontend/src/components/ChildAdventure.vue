@@ -56,10 +56,7 @@
       <ChildExercise v-if="node.reading && !hasRead" :key="node.key" :exercise="node.reading" @next="hasRead = true" />
       <template v-else>
         <StoryText v-if="node.after.length" :paragraphs="node.after" />
-        <div v-if="node.end" class="end">
-          <MascotFriend mood="happy">Quelle belle aventure, bravo ! 🎉</MascotFriend>
-          <button type="button" class="secondary" @click="restart">Recommencer l'aventure</button>
-        </div>
+        <MascotFriend v-if="node.end" mood="happy">Quelle belle aventure, bravo ! 🎉</MascotFriend>
         <div v-else-if="node.choices.length" class="choices">
           <button v-for="(c, i) in node.choices" :key="i" type="button" class="secondary choice" :disabled="busy" @click="advance(i)">
             <span v-if="c.stat" class="tag">🎲 {{ statOf(c.stat).icon }} {{ statOf(c.stat).label }}</span>
@@ -69,6 +66,16 @@
         <button v-else type="button" class="go" :disabled="busy" @click="advance()">Continuer →</button>
       </template>
     </template>
+
+    <!-- Effacer la partie : en deux temps, pour ne pas la perdre par erreur -->
+    <div v-if="game" class="restart">
+      <button v-if="!confirming" type="button" class="secondary back" @click="confirming = true">↺ Recommencer l'aventure</button>
+      <template v-else>
+        <p role="alert">Recommencer depuis le début ? La partie gardée sera effacée.</p>
+        <button type="button" class="secondary" @click="confirming = false">Non, je continue</button>
+        <button type="button" class="danger" :disabled="busy" @click="reset">Oui, tout effacer</button>
+      </template>
+    </div>
 
     <button v-if="stories.length > 1" type="button" class="secondary back" @click="close">← Les autres histoires</button>
   </section>
@@ -89,6 +96,7 @@ const story = ref(null)
 const points = reactive({})
 const step = ref('chapter') // 'result' : ce que donne le choix, puis 'chapter'
 const hasRead = ref(false)
+const confirming = ref(false)
 const busy = ref(false)
 const error = ref('')
 
@@ -118,18 +126,19 @@ async function call(action, fallback) {
 function show(loaded) {
   story.value = loaded
   hasRead.value = false
+  confirming.value = false
   step.value = loaded.game?.last ? 'result' : 'chapter'
-  if (!loaded.game) restart()
+  if (!loaded.game) clearPoints()
 }
 
-function restart() {
+function clearPoints() {
   for (const key of Object.keys(points)) delete points[key]
   for (const s of story.value.stats) points[s.key] = 0
-  story.value = { ...story.value, game: null }
 }
 
 const open = key => call(async () => show(await api.getAdventure(key)), "Impossible d'ouvrir cette histoire.")
 const begin = () => call(async () => show(await api.startAdventure(story.value.key, { ...points })), "Impossible de commencer l'histoire.")
+const reset = () => call(async () => show(await api.resetAdventure(story.value.key)), "Impossible d'effacer la partie.")
 const advance = choice => call(
   async () => show(await api.advanceAdventure(story.value.key, node.value.key, choice)),
   "La suite de l'histoire n'arrive pas, réessaie."
@@ -175,7 +184,8 @@ h4 { margin: 0; font-size: 26px; color: var(--accent); text-align: center; }
   display: grid; place-items: center; width: 72px; height: 72px; border-radius: 16px; background: #fff;
   border: 3px solid var(--accent); font-size: 40px; font-weight: 800; animation: rolling 0.7s ease-out;
 }
-.end { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.restart { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+.restart p { flex-basis: 100%; margin: 0; text-align: center; font-weight: 700; }
 .back { font-size: 15px; }
 @keyframes rolling { from { transform: rotate(-540deg) scale(0.4); } 70% { transform: rotate(20deg) scale(1.1); } }
 @media (max-width: 420px) { .sharing li { grid-template-columns: 112px 52px 36px 52px; } .stat-name { font-size: 17px; } }
