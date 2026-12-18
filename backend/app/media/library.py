@@ -235,13 +235,18 @@ def to_watch(title: Title, seen: set[tuple[int, int]], today: date) -> list[dict
     return result
 
 
-def all_to_watch(session: Session, person: int, today: date) -> list[dict]:
-    """Tous les episodes a voir d'une personne (series abandonnees exclues), par date ; sans date a la fin."""
+def all_to_watch(session: Session, person: int, status: str, today: date) -> list[dict]:
+    """Les episodes a voir des series d'une personne dans cet etat (hors abandonnees), par date ; sans date a la fin."""
     seen = seen_by_title(session, person)
     titles = session.scalars(
         select(Title)
         .join(PersonTitle, PersonTitle.title_id == Title.id)
-        .where(PersonTitle.person_id == person, Title.kind == "SERIE", PersonTitle.abandoned.is_(False))
+        .where(
+            PersonTitle.person_id == person,
+            PersonTitle.status == status,
+            PersonTitle.abandoned.is_(False),
+            Title.kind == "SERIE",
+        )
     ).all()
     rows = [{"series": t.name, **e} for t in titles for e in to_watch(t, seen.get(t.id, set()), today)]
     rows.sort(key=lambda r: (r["date"] is None, r["date"] or "", r["series"], r["season"], r["episode"]))

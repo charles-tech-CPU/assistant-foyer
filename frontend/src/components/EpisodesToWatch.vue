@@ -26,15 +26,20 @@
       <button type="button" class="secondary" :disabled="busy || data.page >= data.pages" @click="load(data.page + 1)">Suivante →</button>
     </nav>
   </section>
+  <p v-else-if="data && status === 'VU'" class="muted episodes">
+    Aucun épisode à voir ici : une série est « Vue » quand tous ses épisodes sortis sont vus. Dès qu’un nouvel épisode
+    sort, elle repasse dans « En cours », avec lui.
+  </p>
 </template>
 
 <script setup>
-// Tous les episodes sortis pas encore vus, toutes series confondues, par date de diffusion : pour information.
+// Les episodes sortis pas encore vus des series d'un onglet, par date de diffusion : pour information.
 import { ref, watch } from 'vue'
 import api, { errorMessage } from '../services/api'
 
 const props = defineProps({
   person: { type: Number, required: true },
+  status: { type: String, required: true }, // EN_COURS ou VU
   version: { type: Number, default: 0 } // change quand la liste est a relire
 })
 
@@ -49,7 +54,7 @@ async function load(page) {
   const request = ++latest
   busy.value = true
   try {
-    const found = await api.getEpisodesToWatch(props.person, page)
+    const found = await api.getEpisodesToWatch(props.person, props.status, page)
     if (request !== latest) return
     data.value = found
     error.value = ''
@@ -60,7 +65,10 @@ async function load(page) {
   }
 }
 
-watch(() => props.person, () => { void load(1) })
+watch(() => [props.person, props.status], () => {
+  data.value = null
+  void load(1)
+})
 watch(() => props.version, () => { void load(data.value?.page ?? 1) })
 void load(1)
 </script>

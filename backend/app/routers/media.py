@@ -195,14 +195,18 @@ def episodes_to_watch(
     session: SessionDep,
     now: NowDep,
     person: PersonQuery,
+    state: Annotated[Literal["EN_COURS", "VU"], Query(alias="status")],
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> dict:
     """
-    Tous les episodes deja diffuses et pas vus, toutes series confondues (sauf abandonnees), par date de diffusion ;
-    ceux sans date connue a la fin (undated : combien). Une page trop loin rend la derniere.
+    Les episodes deja diffuses et pas vus des series d'un onglet (en cours ou vues, jamais abandonnees), par date de
+    diffusion ; ceux sans date connue a la fin (undated : combien). Une page trop loin rend la derniere.
+    Une serie "vue" est a jour par definition (library.series_state) : sa liste est donc vide, et des qu'un nouvel
+    episode sort, la serie et l'episode passent dans "en cours".
     """
-    rows = library.all_to_watch(session, person, now.date())
+    library.reclassify_all(session, now, person)
+    rows = library.all_to_watch(session, person, state, now.date())
     pages = max((len(rows) + size - 1) // size, 1)
     page = min(page, pages)
     return {

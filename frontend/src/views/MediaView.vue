@@ -113,8 +113,8 @@
       </div>
     </section>
 
-    <!-- Series en cours et vues : tous les episodes a voir, toutes series confondues -->
-    <EpisodesToWatch v-if="kind === 'SERIE' && (status === 'EN_COURS' || status === 'VU')" :person="personId" :version="version" />
+    <!-- Series en cours et vues : les episodes a voir des series de l'onglet -->
+    <EpisodesToWatch v-if="kind === 'SERIE' && (status === 'EN_COURS' || status === 'VU')" :person="personId" :status="status" :version="version" />
   </template>
 </template>
 

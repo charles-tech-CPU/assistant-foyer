@@ -38,8 +38,8 @@ export default {
   getPersons: () => client.get('/media/persons').then(data),
   getTitles: (person, kind, status) => client.get('/media/titles', { params: { person, kind, status } }).then(data),
   // Reste a voir (FILM ou SERIE) : { total, titles, byYear: [{ year, count, titles }] } (episodes ou films)
-  // Episodes a voir, toutes series confondues, par date : { items, total, page, pages, undated }
-  getEpisodesToWatch: (person, page) => client.get('/media/episodes', { params: { person, page } }).then(data),
+  // Episodes a voir des series "EN_COURS" ou "VU", par date : { items, total, page, pages, undated }
+  getEpisodesToWatch: (person, status, page) => client.get('/media/episodes', { params: { person, status, page } }).then(data),
   getRemaining: (person, kind) => client.get('/media/remaining', { params: { person, kind } }).then(data),
   searchTitles: (person, kind, q) => client.get('/media/search', { params: { person, kind, q } }).then(data),
   addTitle: (person, kind, externalId, status) =>
