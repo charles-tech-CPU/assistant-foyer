@@ -1,7 +1,7 @@
 <template>
   <div class="page-head">
     <router-link :to="backLink" class="back">← Retour à la liste</router-link>
-    <PersonPicker />
+    <PersonPicker :kind="title?.kind ?? null" />
   </div>
   <p v-if="error" class="error">{{ error }}</p>
   <p v-else-if="!title" class="muted">Chargement de la fiche…</p>
@@ -14,6 +14,14 @@
       </div>
       <div class="facts">
         <h2>{{ title.name }}</h2>
+        <!-- Serie de ma liste : episodes deja diffuses qu'il reste a voir, en gros. -->
+        <p v-if="title.kind === 'SERIE' && title.status && title.remaining !== null" class="remaining">
+          <span class="big">{{ title.remaining }}</span>
+          <span>
+            <strong>épisode{{ title.remaining > 1 ? 's' : '' }} à voir</strong>
+            <span class="muted small">{{ title.remaining ? `sur ${title.episodeCount} sortis` : 'à jour !' }}</span>
+          </span>
+        </p>
         <p class="muted">{{ facts }}</p>
         <p v-if="title.franchise"><strong>Licence :</strong> {{ title.franchise }}</p>
         <p v-if="title.genres.length"><strong>Genre :</strong> {{ title.genres.join(', ') }}</p>
@@ -169,7 +177,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PosterCard from '../components/PosterCard.vue'
-import { loadPersons, personId, SERIES_STATE_HELP, statusLabel, wishLabel } from '../media'
+import { ensureMediaPerson, loadPersons, personId, SERIES_STATE_HELP, statusLabel, wishLabel } from '../media'
 import api, { errorMessage } from '../services/api'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -218,6 +226,8 @@ function seasonOpen(season) {
 
 function show(t) {
   title.value = t
+  // Series : seul Charles est propose (bascule et recharge si une autre personne etait choisie).
+  ensureMediaPerson(t.kind)
   Object.assign(review, { rating: t.rating, note: t.note ?? '', archived: t.archived })
 }
 
@@ -308,6 +318,22 @@ h3 {
 }
 .facts p {
   margin: 6px 0;
+}
+.remaining {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 !important;
+}
+.remaining > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.big {
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--primary);
 }
 .next {
   color: var(--primary);

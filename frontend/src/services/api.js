@@ -37,6 +37,8 @@ export default {
   // ('A_VOIR' | 'EN_COURS' | 'VU' | 'TERMINE') ; setStatus n'accepte que 'A_VOIR' (ajouter), 'VU' (tout cocher), null.
   getPersons: () => client.get('/media/persons').then(data),
   getTitles: (person, kind, status) => client.get('/media/titles', { params: { person, kind, status } }).then(data),
+  // Reste a voir (FILM ou SERIE) : { total, titles, byYear: [{ year, count, titles }] } (episodes ou films)
+  getRemaining: (person, kind) => client.get('/media/remaining', { params: { person, kind } }).then(data),
   searchTitles: (person, kind, q) => client.get('/media/search', { params: { person, kind, q } }).then(data),
   addTitle: (person, kind, externalId, status) =>
     client.post('/media/titles', { person, kind, externalId, status }).then(data),

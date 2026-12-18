@@ -212,6 +212,47 @@ def seen_episodes(session: Session, person: int, title_id: int) -> set[tuple[int
     return {(r.season, r.episode) for r in rows}
 
 
+def remaining(session: Session, person: int, kind: str, today: date) -> dict:
+    """
+    Ce qui reste a voir pour une personne, en tout et par annee de sortie. Series : episodes deja diffuses pas
+    encore vus (les series abandonnees ne comptent pas) ; films : ceux "a voir" (hors archives), un film = un.
+    """
+    query = (
+        select(Title, PersonTitle)
+        .join(PersonTitle, PersonTitle.title_id == Title.id)
+        .where(PersonTitle.person_id == person, Title.kind == kind)
+    )
+    if kind == "SERIE":
+        query = query.where(PersonTitle.abandoned.is_(False))
+    else:
+        query = query.where(PersonTitle.status == "A_VOIR", PersonTitle.archived.is_(False))
+    seen: dict[int, set[tuple[int, int]]] = {}
+    if kind == "SERIE":
+        views = session.execute(
+            select(EpisodeView.title_id, EpisodeView.season, EpisodeView.episode).where(EpisodeView.person_id == person)
+        ).all()
+        for v in views:
+            seen.setdefault(v.title_id, set()).add((v.season, v.episode))
+    by_year: dict[int | None, dict] = {}
+    for title, _pt in session.execute(query).all():
+        if kind == "SERIE":
+            done = seen.get(title.id, set())
+            count = sum(e not in done for e in all_episodes(title, today))
+        else:
+            count = 1
+        if count:
+            year = by_year.setdefault(title.year, {"year": title.year, "count": 0, "titles": 0})
+            year["count"] += count
+            year["titles"] += 1
+    # Annees les plus recentes d'abord, annee inconnue a la fin.
+    years = sorted(by_year.values(), key=lambda y: (y["year"] is None, -(y["year"] or 0)))
+    return {
+        "total": sum(y["count"] for y in years),
+        "titles": sum(y["titles"] for y in years),
+        "byYear": years,
+    }
+
+
 def series_state(session: Session, title: Title, pt: PersonTitle, today: date) -> str:
     """
     Etat d'une serie pour une personne, toujours calcule (jamais choisi a la main) :

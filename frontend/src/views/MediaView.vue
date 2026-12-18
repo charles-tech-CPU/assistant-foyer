@@ -1,7 +1,7 @@
 <template>
   <div class="page-head">
     <h2>Films, séries, jeux</h2>
-    <PersonPicker />
+    <PersonPicker :kind="kind" />
   </div>
   <p v-if="personsError" class="error">{{ personsError }}</p>
 
@@ -11,6 +11,25 @@
         {{ k.label }}
       </router-link>
     </nav>
+
+    <!-- Reste a voir : en gros, le total puis le detail par annee de sortie. -->
+    <section v-if="remaining" class="card remaining" aria-label="Reste à voir">
+      <div class="remaining-total">
+        <span class="big">{{ remaining.total }}</span>
+        <span>
+          <strong>{{ remainingUnit(remaining.total) }} à voir</strong>
+          <span v-if="kind === 'SERIE' && remaining.titles" class="muted small">
+            dans {{ remaining.titles }} série{{ remaining.titles > 1 ? 's' : '' }}
+          </span>
+        </span>
+      </div>
+      <ul v-if="remaining.byYear.length" class="years" aria-label="Par année de sortie">
+        <li v-for="y in remaining.byYear" :key="y.year ?? 'inconnue'">
+          <span class="count">{{ y.count }}</span>
+          <span class="muted small">{{ y.year ?? 'Année inconnue' }}</span>
+        </li>
+      </ul>
+    </section>
 
     <DiscoverSwipe
       v-if="discovering"
@@ -94,7 +113,7 @@ import { useRoute } from 'vue-router'
 import DiscoverSwipe from '../components/DiscoverSwipe.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PosterCard from '../components/PosterCard.vue'
-import { KINDS, loadPersons, personId, statusLabel, statusTabs, wishLabel } from '../media'
+import { ensureMediaPerson, KINDS, loadPersons, personId, selectCharles, statusLabel, statusTabs, wishLabel } from '../media'
 import api, { errorMessage } from '../services/api'
 
 const route = useRoute()
@@ -105,6 +124,7 @@ const status = computed(() => (statusTabs(kind.value).some(s => s.value === rout
 const tabLink = (type, statut) => ({ path: '/a-regarder', query: { type, statut } })
 
 const titles = ref([])
+const remaining = ref(null)
 const loaded = ref(false)
 const error = ref('')
 const personsError = ref('')
@@ -155,6 +175,24 @@ const groups = computed(() => {
     .sort((a, b) => (a.name === 'Autres jeux') - (b.name === 'Autres jeux') || a.name.localeCompare(b.name))
 })
 
+function remainingUnit(n) {
+  const word = kind.value === 'SERIE' ? 'épisode' : 'film'
+  return n > 1 ? `${word}s` : word
+}
+
+// Reste a voir (films, series) : relu avec la liste, apres chaque changement.
+async function loadRemaining() {
+  if (kind.value === 'JEU') {
+    remaining.value = null
+    return
+  }
+  try {
+    remaining.value = await api.getRemaining(personId.value, kind.value)
+  } catch {
+    remaining.value = null // le compteur se fait discret si le serveur ne repond pas
+  }
+}
+
 function shortDate(iso) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
 }
@@ -162,6 +200,7 @@ function shortDate(iso) {
 async function load() {
   if (!personId.value) return
   error.value = ''
+  void loadRemaining()
   try {
     titles.value = await api.getTitles(personId.value, kind.value, status.value)
   } catch (e) {
@@ -210,6 +249,8 @@ function stopDiscover() {
   void load()
 }
 
+// Series : Charles seul ; declare avant le rechargement pour ne charger qu'une fois.
+watch(kind, k => ensureMediaPerson(k))
 watch([kind, status, personId], () => {
   results.value = null
   refreshInfo.value = ''
@@ -227,6 +268,9 @@ onMounted(async () => {
     personsError.value = errorMessage(e, 'Impossible de lire les personnes du foyer (calendrier).')
     return
   }
+  // Charles a l'ouverture ; pas au retour d'une fiche (on garde la personne choisie).
+  if (!String(window.history.state?.back ?? '').startsWith('/a-regarder/')) selectCharles()
+  ensureMediaPerson(kind.value)
   await load()
   maybeDiscoverFilms()
 })
@@ -291,6 +335,51 @@ onMounted(async () => {
 }
 .small {
   font-size: 14px;
+}
+.remaining {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  margin-bottom: 12px;
+}
+.remaining-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.remaining-total > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.big {
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--primary);
+}
+.years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.years li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.years .count {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--primary);
 }
 .badge {
   align-self: flex-start;

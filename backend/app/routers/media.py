@@ -129,6 +129,8 @@ def _card(title: Title, pt: PersonTitle | None, today: date, seen_count: int = 0
         "abandoned": pt.abandoned if pt else False,
         "rating": pt.rating if pt else None,
         "progress": {"seen": seen_count, "total": total} if title.kind == "SERIE" and total else None,
+        # Serie : episodes deja diffuses qu'il reste a voir.
+        "remaining": max(total - seen_count, 0) if title.kind == "SERIE" and total else None,
         "franchise": (data.get("franchise") or {}).get("name"),
         "providers": data.get("providers", []),
         # Seulement s'il n'est pas encore sorti (sinon il compte deja dans les episodes diffuses).
@@ -183,6 +185,15 @@ def list_titles(
         ).all()
     )
     return [_card(t, pt, now.date(), counts.get(t.id, 0)) for t, pt in rows]
+
+
+@router.get("/remaining")
+def remaining(session: SessionDep, now: NowDep, person: PersonQuery, kind: Literal["FILM", "SERIE"]) -> dict:
+    """
+    Ce qui reste a voir, en tout et par annee de sortie : episodes diffuses pas vus (series non abandonnees)
+    ou films "a voir" (hors archives). byYear : annees les plus recentes d'abord, annee inconnue (null) a la fin.
+    """
+    return library.remaining(session, person, kind, now.date())
 
 
 @router.get("/search", responses=SOURCE_DOWN)

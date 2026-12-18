@@ -1,7 +1,7 @@
 <template>
   <div class="persons" role="radiogroup" aria-label="Personne">
     <button
-      v-for="p in persons"
+      v-for="p in shown"
       :key="p.id"
       type="button"
       role="radio"
@@ -17,7 +17,12 @@
 </template>
 
 <script setup>
-import { personId, persons } from '../media'
+import { computed } from 'vue'
+import { mediaPersons, personId, persons } from '../media'
+
+// kind (films / series / jeux) : Charles en tete, seul pour les series ; sans kind, tout le foyer.
+const props = defineProps({ kind: { type: String, default: null } })
+const shown = computed(() => (props.kind ? mediaPersons(props.kind) : persons.value))
 </script>
 
 <style scoped>

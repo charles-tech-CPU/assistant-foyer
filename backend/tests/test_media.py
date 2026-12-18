@@ -970,6 +970,42 @@ def test_abandonner_et_reprendre(client, tmdb_on):
     assert abandon(999, True).status_code == 404
 
 
+def test_reste_a_voir_par_annee_et_au_total(client, tmdb_on):
+    def remaining(kind, person=ME):
+        return client.get("/api/media/remaining", params={"person": person, "kind": kind}).json()
+
+    assert remaining("SERIE") == {"total": 0, "titles": 0, "byYear": []}
+    recent = add(client, "SERIE", "42")["id"]  # 2020, 5 episodes diffuses
+    TV_OVERRIDES[43] = series(43, "Serie 43", 2018)
+    old = add(client, "SERIE", "43")
+    assert old["remaining"] == 5  # sur la fiche
+    fiche = episodes(client, recent, 1, 1, True)
+    assert fiche["remaining"] == 4
+    assert listing(client, "SERIE", "EN_COURS")[0]["remaining"] == 4
+    assert remaining("SERIE") == {
+        "total": 9,
+        "titles": 2,
+        "byYear": [{"year": 2020, "count": 4, "titles": 1}, {"year": 2018, "count": 5, "titles": 1}],
+    }
+
+    # Abandonnee : ne compte plus ; finie : rien a voir.
+    client.put(f"/api/media/titles/{old['id']}/abandon", json={"person": ME, "abandoned": True})
+    assert remaining("SERIE")["total"] == 4
+    client.put(f"/api/media/titles/{recent}/status", json={"person": ME, "status": "VU"})
+    assert remaining("SERIE") == {"total": 0, "titles": 0, "byYear": []}
+    assert remaining("SERIE", person=WIFE)["total"] == 0
+
+    # Films : un film "a voir" = un, hors archives.
+    film = add(client, "FILM", "603")["id"]
+    assert remaining("FILM") == {"total": 1, "titles": 1, "byYear": [{"year": 1999, "count": 1, "titles": 1}]}
+    client.put(f"/api/media/titles/{film}/review", json={"person": ME, "archived": True})
+    assert remaining("FILM")["total"] == 0
+    client.put(f"/api/media/titles/{film}/review", json={"person": ME, "archived": False})
+    client.put(f"/api/media/titles/{film}/status", json={"person": ME, "status": "VU"})
+    assert remaining("FILM")["total"] == 0
+    assert client.get("/api/media/remaining", params={"person": ME, "kind": "JEU"}).status_code == 422
+
+
 def test_etats_recalcules_au_demarrage(tmp_path, settings):
     """Base d'avant le modele a 5 etats : migree une fois, puis chaque serie recalculee au demarrage."""
     import json

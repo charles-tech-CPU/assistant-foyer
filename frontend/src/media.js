@@ -24,6 +24,29 @@ export function loadPersons() {
   return loading
 }
 
+// Films et series : Charles d'abord, et seul profil propose pour les series (les statuts des autres
+// restent en base, ils ne sont simplement plus affiches).
+const isCharles = p => p.firstName.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() === 'charles'
+
+/** Personnes proposees pour un type : Charles en tete ; series : Charles seul (s'il existe). */
+export function mediaPersons(kind) {
+  const charles = persons.value.filter(isCharles)
+  if (kind === 'SERIE' && charles.length) return charles
+  return [...charles, ...persons.value.filter(p => !isCharles(p))]
+}
+
+/** Selectionne Charles (ouverture du gestionnaire films/series). */
+export function selectCharles() {
+  const charles = persons.value.find(isCharles)
+  if (charles) personId.value = charles.id
+}
+
+/** Series : bascule sur Charles si la personne choisie n'est pas proposee pour ce type. */
+export function ensureMediaPerson(kind) {
+  const allowed = mediaPersons(kind)
+  if (allowed.length && !allowed.some(p => p.id === personId.value)) personId.value = allowed[0].id
+}
+
 export const KINDS = [
   { value: 'FILM', label: 'Films' },
   { value: 'SERIE', label: 'Séries' },
