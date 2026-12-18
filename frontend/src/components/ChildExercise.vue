@@ -1,6 +1,7 @@
 <template>
   <div class="exercise">
-    <p class="instruction">{{ exercise.instruction }}</p>
+    <!-- La mascotte donne la consigne, puis reagit a la reponse -->
+    <MascotFriend small :mood="mood"><span aria-live="polite">{{ result ? reaction : exercise.instruction }}</span></MascotFriend>
 
     <button v-if="exercise.say && canListen" type="button" class="listen" :class="{ secondary: reading }" @click="hear">🔊 Écouter</button>
     <p v-if="exercise.say && !canListen && !reading" class="muted">La voix n'est pas disponible sur cet appareil.</p>
@@ -53,14 +54,10 @@
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-    <div v-if="result" class="feedback" :class="result.correct ? 'ok' : 'ko'" aria-live="polite">
-      <strong v-if="reading">{{ result.correct ? 'Super !' : "On s'entraînera encore." }}</strong>
-      <template v-else-if="result.correct">
-        <strong>✓ Bravo !</strong>
-        <span v-if="result.note"> {{ result.note }}</span>
-      </template>
-      <template v-else>
-        <strong>La bonne réponse :</strong> <span class="expected">{{ result.expected[0] }}</span>
+    <div v-if="result" class="feedback" aria-live="polite">
+      <span v-if="result.correct && result.note">{{ result.note }}</span>
+      <template v-else-if="!result.correct && !reading">
+        <span>C'était : <span class="expected">{{ result.expected[0] }}</span></span>
         <button v-if="canListen && exercise.subject === 'francais'" type="button" class="secondary small" aria-label="Écouter la réponse" @click="say(result.expected[0])">🔊</button>
       </template>
       <div><button ref="next" type="button" @click="emit('next')">{{ last ? 'Terminer' : 'Suivant →' }}</button></div>
@@ -73,6 +70,8 @@
 // tolerees, accents signales) et garde le resultat pour le suivi. A monter avec une :key par exercice.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import ColumnOperation from './ColumnOperation.vue'
+import MascotFriend from './MascotFriend.vue'
+import { mascotSays } from '../mascot'
 import api, { errorMessage } from '../services/api'
 import { canSpeak, speak } from '../speech'
 
@@ -87,6 +86,7 @@ const emit = defineEmits(['answered', 'next'])
 const typed = ref('')
 const hasRead = ref(false)
 const result = ref(null)
+const reaction = ref('')
 const busy = ref(false)
 const error = ref('')
 const field = ref(null)
@@ -94,6 +94,10 @@ const next = ref(null)
 
 const canListen = canSpeak()
 const reading = computed(() => props.exercise.input === 'self')
+const mood = computed(() => {
+  if (!result.value) return 'idle'
+  return result.value.correct ? 'happy' : 'cheer'
+})
 const say = text => speak(text, 'fr-FR')
 
 // Temps de reponse : sans valeur si la page a ete quittee ou si le modele a ete ecoute avant de lire.
@@ -130,7 +134,9 @@ async function send({ answer = '', known = null }) {
   if (props.exercise.input === 'choice') typed.value = answer
   const { subject, kind, data } = props.exercise
   try {
-    result.value = await api.answerChildExercise({ subject, kind, data, answer, known, durationMs: duration, ...props.place })
+    const corrected = await api.answerChildExercise({ subject, kind, data, answer, known, durationMs: duration, ...props.place })
+    reaction.value = mascotSays(corrected.correct)
+    result.value = corrected
     emit('answered', result.value)
     await nextTick()
     next.value?.focus()
@@ -152,7 +158,6 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 
 <style scoped>
 .exercise { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; width: 100%; }
-.instruction { font-size: 20px; font-weight: 700; margin: 0; }
 .show {
   font-size: 56px; font-weight: 700; letter-spacing: 0.06em; margin: 6px 0;
   font-family: 'Comic Sans MS', 'Segoe Print', 'Trebuchet MS', sans-serif;
@@ -172,8 +177,6 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 .choice.wrong { border-color: var(--warning-border); background: var(--warning-bg); }
 .good { background: var(--success); font-size: 20px; }
 .feedback { font-size: 20px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
-.feedback.ok strong { color: var(--success); }
-.feedback.ko strong { color: var(--primary); }
 .expected { font-weight: 700; font-size: 26px; }
 .small { min-height: 0; padding: 4px 10px; font-size: 16px; }
 </style>

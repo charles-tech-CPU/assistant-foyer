@@ -12,16 +12,14 @@
     </ol>
 
     <div v-if="finished" class="pause" aria-live="polite">
-      <p class="big" aria-hidden="true">🏆</p>
-      <p class="title">Séance terminée, bravo !</p>
+      <MascotFriend mood="happy">Séance terminée, bravo ! 🏆</MascotFriend>
       <p class="muted">Tu as fait {{ seance.exercises.length }} exercices. Repose-toi bien !</p>
       <button type="button" class="secondary" :disabled="busy" @click="again">Encore une séance</button>
     </div>
 
     <!-- Pause avant la seance et entre deux blocs (un clic est aussi necessaire pour que la voix puisse parler) -->
     <div v-else-if="waiting" class="pause" aria-live="polite">
-      <p class="big" aria-hidden="true">{{ block.icon }}</p>
-      <p class="title">{{ pauseTitle }}</p>
+      <MascotFriend :mood="justDone ? 'happy' : 'idle'">{{ pauseTitle }} {{ block.icon }}</MascotFriend>
       <p class="muted">{{ position ? 'Tu peux faire une pause : ta séance est gardée.' : `Environ ${seance.minutes} minutes, à ton rythme.` }}</p>
       <button type="button" @click="waiting = false">{{ position ? 'Continuer' : 'Commencer' }}</button>
     </div>
@@ -47,6 +45,7 @@
 // on peut fermer la page et reprendre plus tard dans la journee.
 import { computed, onMounted, ref } from 'vue'
 import ChildExercise from './ChildExercise.vue'
+import MascotFriend from './MascotFriend.vue'
 import api, { errorMessage } from '../services/api'
 
 const emit = defineEmits(['answered'])
@@ -78,9 +77,10 @@ const current = computed(() => seance.value.exercises[position.value])
 const blockIndex = computed(() => (finished.value ? blocks.value.length : blocks.value.findIndex(b => b.key === current.value.block)))
 const block = computed(() => blocks.value[blockIndex.value])
 const progressOf = b => Math.min(Math.max((100 * (position.value - b.start)) / b.count, 0), 100)
+const justDone = computed(() => position.value > 0 && position.value === block.value.start)
 const pauseTitle = computed(() => {
   if (!position.value) return 'Ta séance du jour est prête !'
-  return position.value === block.value.start ? `Bravo ! On passe à : ${block.value.label}` : 'On reprend où tu en étais ?'
+  return justDone.value ? `Bravo ! On passe à : ${block.value.label}` : 'On reprend où tu en étais ?'
 })
 
 function show(loaded) {
@@ -124,7 +124,5 @@ onMounted(() => load(api.getChildSession))
 .steps li.now { background: color-mix(in srgb, var(--accent) 16%, white); color: var(--text); }
 .pause { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .pause p { margin: 0; }
-.big { font-size: 64px; }
-.title { font-size: 24px; font-weight: 800; }
 @media (max-width: 560px) { .block-label { font-size: 13px; } }
 </style>

@@ -5,9 +5,8 @@
 
     <!-- Fin de serie -->
     <section v-if="finished" class="card end" aria-live="polite">
-      <p class="big">🌟</p>
-      <p class="score">{{ score }} / {{ series.length }}</p>
-      <p class="muted">{{ score === series.length ? 'Tout est juste, bravo !' : 'Bien travaillé ! Ce qui a été difficile reviendra plus souvent.' }}</p>
+      <MascotFriend mood="happy">{{ score === series.length ? 'Tout est juste, bravo !' : 'Bien travaillé, bravo !' }}</MascotFriend>
+      <p class="score">⭐ {{ score }} / {{ series.length }}</p>
       <button type="button" @click="load">Encore une série</button>
     </section>
 
@@ -31,6 +30,7 @@
 // Entrainement libre : une serie de 10 exercices d'une matiere, un a la fois.
 import { computed, onMounted, ref } from 'vue'
 import ChildExercise from './ChildExercise.vue'
+import MascotFriend from './MascotFriend.vue'
 import api, { errorMessage } from '../services/api'
 
 const props = defineProps({ subject: { type: String, required: true } })
@@ -77,6 +77,5 @@ onMounted(load)
 .steps span.done { background: var(--accent); border-color: var(--accent); }
 .steps span.now { background: color-mix(in srgb, var(--accent) 40%, white); }
 .end { text-align: center; }
-.big { font-size: 56px; margin: 0; }
 .score { font-size: 32px; font-weight: 800; margin: 4px 0; }
 </style>
