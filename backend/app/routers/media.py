@@ -184,7 +184,8 @@ def list_titles(
 @router.get("/remaining")
 def remaining(session: SessionDep, now: NowDep, person: PersonQuery, kind: Literal["FILM", "SERIE"]) -> dict:
     """
-    Ce qui reste a voir, en tout et par annee de sortie : episodes diffuses pas vus (series non abandonnees)
+    Ce qui reste a voir, en tout et par annee de sortie : episodes diffuses pas vus (series non abandonnees),
+    chacun dans l'annee de sa diffusion,
     ou films "a voir" (hors archives). byYear : annees les plus recentes d'abord, annee inconnue (null) a la fin.
     """
     return library.remaining(session, person, kind, now.date())

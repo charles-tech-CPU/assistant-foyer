@@ -10,6 +10,7 @@ jamais par son image : une fiche importee sans image (ou sans affiche TMDB) est 
 
 import json
 import logging
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
@@ -231,20 +232,34 @@ def upcoming(title: Title, today: date) -> bool:
     return nxt is not None and nxt["date"] >= today.isoformat()
 
 
+def _dated(data: dict, nxt: dict) -> bool:
+    """L'episode annonce est deja dans la liste datee de sa saison : sa date suffit a le compter."""
+    return any(e.get("date") == nxt["date"] for e in (data.get("episodes") or {}).get(str(nxt["season"]), []))
+
+
 def aired_seasons(title: Title, today: date) -> list[dict]:
     """
     Saisons et episodes deja diffuses. La fiche est relue chaque matin, mais l'episode qu'elle annoncait
-    peut etre sorti depuis : il compte alors deja comme diffuse.
+    peut etre sorti depuis : il compte alors deja comme diffuse. Les numeros sont ceux dans la saison : TMDB
+    continue parfois la numerotation d'une saison a l'autre (saison 2 a partir de l'episode 62). Il ne dit alors
+    pas combien d'episodes de la derniere saison sont sortis : leurs dates le disent.
     """
-    seasons = [dict(s) for s in data_of(title).get("seasons", [])]
+    data = data_of(title)
+    seasons = [dict(s) for s in data.get("seasons", [])]
+    for s in seasons:
+        dates = [e.get("date") for e in (data.get("episodes") or {}).get(str(s["number"]), [])]
+        future = next((i for i, d in enumerate(dates) if d and d > today.isoformat()), None)
+        if future is not None:
+            s["episodes"] = min(s["episodes"], future)
+    seasons = [s for s in seasons if s["episodes"]]
     nxt = _next_episode(title)
     if nxt is not None and nxt["date"] < today.isoformat():
         season = next((s for s in seasons if s["number"] == nxt["season"]), None)
         if season is None:
-            seasons.append({"number": nxt["season"], "name": f"Saison {nxt['season']}", "episodes": nxt["episode"]})
+            seasons.append({"number": nxt["season"], "name": f"Saison {nxt['season']}", "episodes": 1})
             seasons.sort(key=lambda s: s["number"])
-        else:
-            season["episodes"] = max(season["episodes"], nxt["episode"])
+        elif not _dated(data, nxt):
+            season["episodes"] = max(season["episodes"], min(nxt["episode"], season["episodes"] + 1))
     return seasons
 
 
@@ -260,13 +275,17 @@ def to_watch(title: Title, seen: set[tuple[int, int]], today: date) -> list[dict
     """
     by_season = data_of(title).get("episodes") or {}
     nxt = _next_episode(title)
+    aired = {s["number"]: s["episodes"] for s in aired_seasons(title, today)}
     result = []
     for season, episode in all_episodes(title, today):
         if (season, episode) in seen:
             continue
         known = by_season.get(str(season), [])
         info = known[episode - 1] if episode <= len(known) else {}
-        if not info.get("date") and nxt is not None and (season, episode) == (nxt["season"], nxt["episode"]):
+        newest = (
+            nxt is not None and nxt["date"] < today.isoformat() and (season, episode) == (nxt["season"], aired[season])
+        )
+        if newest and not info.get("date"):
             info = nxt  # annonce par la fiche, sorti depuis
         result.append({"season": season, "episode": episode, "date": info.get("date"), "name": info.get("name") or ""})
     return result
@@ -313,7 +332,9 @@ def seen_by_title(session: Session, person: int) -> dict[int, set[tuple[int, int
 def remaining(session: Session, person: int, kind: str, today: date) -> dict:
     """
     Ce qui reste a voir pour une personne, en tout et par annee de sortie. Series : episodes deja diffuses pas
-    encore vus (les series abandonnees ne comptent pas) ; films : ceux "a voir" (hors archives), un film = un.
+    encore vus (les series abandonnees ne comptent pas), chacun dans l'annee de sa propre diffusion et non celle
+    du debut de la serie ; date inconnue : annee None. Films : ceux "a voir" (hors archives), un film = un.
+    "titles" : titres concernes (une serie peut compter dans plusieurs annees, mais une fois dans le total).
     """
     query = (
         select(Title, PersonTitle)
@@ -326,17 +347,23 @@ def remaining(session: Session, person: int, kind: str, today: date) -> dict:
         query = query.where(PersonTitle.status == "A_VOIR", PersonTitle.archived.is_(False))
     seen = seen_by_title(session, person) if kind == "SERIE" else {}
     by_year: dict[int | None, dict] = {}
+    titles = 0
     for title, _pt in session.execute(query).all():
-        count = len(to_watch(title, seen.get(title.id, set()), today)) if kind == "SERIE" else 1
-        if count:
-            year = by_year.setdefault(title.year, {"year": title.year, "count": 0, "titles": 0})
+        if kind == "SERIE":
+            episodes = to_watch(title, seen.get(title.id, set()), today)
+            counts = Counter(int(e["date"][:4]) if e["date"] else None for e in episodes)
+        else:
+            counts = Counter([title.year])
+        titles += bool(counts)
+        for value, count in counts.items():
+            year = by_year.setdefault(value, {"year": value, "count": 0, "titles": 0})
             year["count"] += count
             year["titles"] += 1
     # Annees les plus recentes d'abord, annee inconnue a la fin.
     years = sorted(by_year.values(), key=lambda y: (y["year"] is None, -(y["year"] or 0)))
     return {
         "total": sum(y["count"] for y in years),
-        "titles": sum(y["titles"] for y in years),
+        "titles": titles,
         "byYear": years,
     }
 

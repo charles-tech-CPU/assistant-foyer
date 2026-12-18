@@ -975,8 +975,12 @@ def test_reste_a_voir_par_annee_et_au_total(client, tmdb_on):
         return client.get("/api/media/remaining", params={"person": person, "kind": kind}).json()
 
     assert remaining("SERIE") == {"total": 0, "titles": 0, "byYear": []}
-    recent = add(client, "SERIE", "42")["id"]  # 2020, 5 episodes diffuses
-    TV_OVERRIDES[43] = series(43, "Serie 43", 2018)
+    # Chaque episode compte dans l'annee de sa diffusion, pas celle du debut de la serie.
+    dates = seasons_dates(s1=["2020-01-10", "2020-01-17", "2020-01-24"], s2=["2026-01-25", "2026-02-01"])
+    TV_OVERRIDES[42] = {**series(42, "Serie 42", 2020), **dates}
+    recent = add(client, "SERIE", "42")["id"]
+    dates = seasons_dates(s1=["2018-01-10", "2018-01-17", "2018-01-24"], s2=["2026-03-01", None])
+    TV_OVERRIDES[43] = {**series(43, "Serie 43", 2018), **dates}
     old = add(client, "SERIE", "43")
     assert old["remaining"] == 5  # sur la fiche
     fiche = episodes(client, recent, 1, 1, True)
@@ -985,7 +989,12 @@ def test_reste_a_voir_par_annee_et_au_total(client, tmdb_on):
     assert remaining("SERIE") == {
         "total": 9,
         "titles": 2,
-        "byYear": [{"year": 2020, "count": 4, "titles": 1}, {"year": 2018, "count": 5, "titles": 1}],
+        "byYear": [
+            {"year": 2026, "count": 3, "titles": 2},
+            {"year": 2020, "count": 2, "titles": 1},
+            {"year": 2018, "count": 3, "titles": 1},
+            {"year": None, "count": 1, "titles": 1},
+        ],
     }
 
     # Abandonnee : ne compte plus ; finie : rien a voir.
@@ -1091,6 +1100,33 @@ def test_numerotation_continue_d_une_saison_a_l_autre(client, tmdb_on):
     episodes(client, add(client, "SERIE", "80")["id"], 1, 1, True)
     last = to_watch(client)["items"][-1]
     assert (last["season"], last["episode"], last["date"], last["name"]) == (2, 2, "2021-02-01", "Nom 5")
+
+
+def test_numerotation_continue_seuls_les_episodes_sortis_comptent(client, clock, tmdb_on):
+    """Saison 2 numerotee 62 a 65, deux episodes sortis : TMDB annonce 4 episodes et le numero 64 pour le prochain."""
+    second = seasons_dates(first=62, s2=["2026-01-25", "2026-02-01", "2027-02-21", "2027-02-28"])
+    show = returning(80, next_date="2027-02-21", aired=((1, 3), (2, 4)), next_ep=(2, 64))
+    show["last_episode_to_air"] = {"season_number": 2, "episode_number": 63}
+    TV_OVERRIDES[80] = {**show, **seasons_dates(s1=["2020-01-10"] * 3), **second}
+    title_id = add(client, "SERIE", "80")["id"]
+    episodes(client, title_id, 1, None, True)
+
+    def waiting():
+        return [(e["season"], e["episode"], e["date"]) for e in to_watch(client)["items"]]
+
+    assert waiting() == [(2, 1, "2026-01-25"), (2, 2, "2026-02-01")]
+    # Le prochain sort, TMDB en panne : un seul episode de plus.
+    TV_OVERRIDES[80] = 500
+    clock["now"] = datetime(2027, 2, 22, 6, 0, tzinfo=NOW.tzinfo)
+    assert waiting()[2:] == [(2, 3, "2027-02-21")]
+    # Meme chose pour une saison annoncee qui n'est pas encore dans la fiche.
+    TV_OVERRIDES[81] = returning(81, next_date="2027-03-01", next_ep=(3, 66))
+    other = add(client, "SERIE", "81")["id"]
+    for season in (1, 2):
+        episodes(client, other, season, None, True)
+    clock["now"] = datetime(2027, 3, 2, 6, 0, tzinfo=NOW.tzinfo)
+    TV_OVERRIDES[81] = 500
+    assert waiting()[-1] == (3, 1, "2027-03-01")
 
 
 def test_episodes_relus_seulement_si_besoin(client, tmdb_on):
