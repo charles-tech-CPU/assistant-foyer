@@ -93,39 +93,28 @@
     <p v-if="error" class="error">{{ error }}</p>
     <p v-else-if="loaded && !titles.length" class="muted">Rien ici pour l'instant : utilise la recherche pour ajouter un titre.</p>
 
-    <div :class="{ 'with-sort': sortable }">
-      <!-- Series : tri par date de diffusion du prochain episode a voir, a cote de la liste. -->
-      <aside v-if="sortable" class="card sort" aria-label="Tri de la liste">
-        <strong>Prochain épisode à voir</strong>
-        <button type="button" class="secondary small-btn" @click="toggleSort">
-          {{ ascending ? '↑ Croissant' : '↓ Décroissant' }}
-        </button>
-        <span class="muted small">{{ ascending ? 'Le plus ancien d’abord' : 'Le plus récent d’abord' }}</span>
-      </aside>
-
-      <div class="list">
-        <section v-for="group in groups" :key="group.name" class="group">
-          <h3 v-if="group.name">{{ group.name }}</h3>
-          <div class="grid">
-            <PosterCard
-              v-for="t in group.titles"
-              :key="t.id"
-              v-bind="t"
-              :year="t.years || t.year"
-              :to="`/a-regarder/${t.id}`"
-              :count="t.remaining || 0"
-              :count-label="t.remaining ? `${t.remaining} épisode${t.remaining > 1 ? 's' : ''} à voir` : ''"
-            >
-              <span v-if="t.progress" class="muted small">{{ t.progress.seen }} / {{ t.progress.total }} épisodes</span>
-              <span v-if="t.nextToWatchDate" class="muted small">À voir depuis le {{ fullDate(t.nextToWatchDate) }}</span>
-              <span v-if="t.nextEpisode" class="badge">Nouvel épisode le {{ shortDate(t.nextEpisode.date) }}</span>
-              <span v-if="t.rating" class="muted small">Note : {{ t.rating }}/10</span>
-              <span v-if="t.abandoned" class="muted small">Sinon : {{ statusLabel(kind, t.status).toLowerCase() }}</span>
-            </PosterCard>
-          </div>
-        </section>
+    <section v-for="group in groups" :key="group.name" class="group">
+      <h3 v-if="group.name">{{ group.name }}</h3>
+      <div class="grid">
+        <PosterCard
+          v-for="t in group.titles"
+          :key="t.id"
+          v-bind="t"
+          :year="t.years || t.year"
+          :to="`/a-regarder/${t.id}`"
+          :count="t.remaining || 0"
+          :count-label="t.remaining ? `${t.remaining} épisode${t.remaining > 1 ? 's' : ''} à voir` : ''"
+        >
+          <span v-if="t.progress" class="muted small">{{ t.progress.seen }} / {{ t.progress.total }} épisodes</span>
+          <span v-if="t.nextEpisode" class="badge">Nouvel épisode le {{ shortDate(t.nextEpisode.date) }}</span>
+          <span v-if="t.rating" class="muted small">Note : {{ t.rating }}/10</span>
+          <span v-if="t.abandoned" class="muted small">Sinon : {{ statusLabel(kind, t.status).toLowerCase() }}</span>
+        </PosterCard>
       </div>
-    </div>
+    </section>
+
+    <!-- Series en cours et vues : tous les episodes a voir, toutes series confondues -->
+    <EpisodesToWatch v-if="kind === 'SERIE' && (status === 'EN_COURS' || status === 'VU')" :person="personId" :version="version" />
   </template>
 </template>
 
@@ -133,6 +122,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import DiscoverSwipe from '../components/DiscoverSwipe.vue'
+import EpisodesToWatch from '../components/EpisodesToWatch.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PosterCard from '../components/PosterCard.vue'
 import { ensureMediaPerson, KINDS, loadPersons, personId, selectCharles, statusLabel, statusTabs, wishLabel } from '../media'
@@ -148,6 +138,7 @@ const tabLink = (type, statut) => ({ path: '/a-regarder', query: { type, statut 
 const titles = ref([])
 const remaining = ref(null)
 const loaded = ref(false)
+const version = ref(0) // change a chaque relecture : la liste des episodes suit
 const error = ref('')
 const personsError = ref('')
 
@@ -184,30 +175,8 @@ const searchPlaceholder = computed(() => ({
   JEU: 'Chercher un jeu…'
 })[kind.value])
 
-// Series triees par date de diffusion du plus ancien episode pas encore vu. Dans les deux sens : d'abord celles
-// dont la date est connue, puis celles dont TMDB ne donne pas la date, et a la fin celles qui sont a jour.
-const SORT_KEY = 'series-tri'
-const ascending = ref(localStorage.getItem(SORT_KEY) !== 'desc')
-const sortable = computed(() => kind.value === 'SERIE' && titles.value.some(t => t.remaining))
-const sortRank = t => {
-  if (!t.remaining) return 2
-  return t.nextToWatchDate ? 0 : 1
-}
-const sortedSeries = computed(() => [...titles.value].sort((a, b) => {
-  const rank = sortRank(a) - sortRank(b)
-  if (rank || sortRank(a)) return rank
-  const order = a.nextToWatchDate.localeCompare(b.nextToWatchDate)
-  return ascending.value ? order : -order
-}))
-
-function toggleSort() {
-  ascending.value = !ascending.value
-  localStorage.setItem(SORT_KEY, ascending.value ? 'asc' : 'desc')
-}
-
 // Jeux regroupes par licence (Zelda, Pokémon...) ; films et series en une seule grille.
 const groups = computed(() => {
-  if (kind.value === 'SERIE') return [{ name: '', titles: sortedSeries.value }]
   if (kind.value !== 'JEU') return [{ name: '', titles: titles.value }]
   const byName = new Map()
   for (const t of titles.value) {
@@ -241,13 +210,10 @@ function shortDate(iso) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
 }
 
-function fullDate(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
 async function load() {
   if (!personId.value) return
   error.value = ''
+  version.value += 1
   void loadRemaining()
   try {
     titles.value = await api.getTitles(personId.value, kind.value, status.value)
@@ -359,23 +325,6 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 16px;
-}
-.with-sort {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.sort {
-  position: sticky;
-  top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-@media (max-width: 760px) {
-  .with-sort { grid-template-columns: minmax(0, 1fr); }
-  .sort { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; }
 }
 .results {
   margin-bottom: 20px;

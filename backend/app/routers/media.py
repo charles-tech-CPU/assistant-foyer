@@ -116,7 +116,6 @@ def _find(session: Session, title_id: int) -> Title:
 def _card(title: Title, pt: PersonTitle | None, today: date, seen: set[tuple[int, int]]) -> dict:
     data = library.data_of(title)
     total = len(library.all_episodes(title, today)) if title.kind == "SERIE" else 0
-    left, left_since = library.to_watch(title, seen, today) if total else (None, None)
     return {
         "id": title.id,
         "kind": title.kind,
@@ -131,9 +130,7 @@ def _card(title: Title, pt: PersonTitle | None, today: date, seen: set[tuple[int
         "rating": pt.rating if pt else None,
         "progress": {"seen": len(seen), "total": total} if total else None,
         # Serie : episodes deja diffuses qu'il reste a voir.
-        "remaining": left,
-        # Date de diffusion du plus ancien d'entre eux (tri de la liste).
-        "nextToWatchDate": left_since,
+        "remaining": len(library.to_watch(title, seen, today)) if total else None,
         "franchise": (data.get("franchise") or {}).get("name"),
         "providers": data.get("providers", []),
         # Seulement s'il n'est pas encore sorti (sinon il compte deja dans les episodes diffuses).
@@ -191,6 +188,30 @@ def remaining(session: SessionDep, now: NowDep, person: PersonQuery, kind: Liter
     ou films "a voir" (hors archives). byYear : annees les plus recentes d'abord, annee inconnue (null) a la fin.
     """
     return library.remaining(session, person, kind, now.date())
+
+
+@router.get("/episodes")
+def episodes_to_watch(
+    session: SessionDep,
+    now: NowDep,
+    person: PersonQuery,
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict:
+    """
+    Tous les episodes deja diffuses et pas vus, toutes series confondues (sauf abandonnees), par date de diffusion ;
+    ceux sans date connue a la fin (undated : combien). Une page trop loin rend la derniere.
+    """
+    rows = library.all_to_watch(session, person, now.date())
+    pages = max((len(rows) + size - 1) // size, 1)
+    page = min(page, pages)
+    return {
+        "items": rows[(page - 1) * size : page * size],
+        "total": len(rows),
+        "page": page,
+        "pages": pages,
+        "undated": sum(r["date"] is None for r in rows),
+    }
 
 
 @router.get("/search", responses=SOURCE_DOWN)

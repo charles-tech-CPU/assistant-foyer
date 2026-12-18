@@ -47,14 +47,14 @@ def fetch(
     source: str,
     external_id: str,
     today: date,
-    known_dates: dict | None = None,
+    known_episodes: dict | None = None,
 ):
-    """(champs, donnees) d'une fiche ; known_dates : dates d'episodes deja connues, pour ne pas les relire."""
+    """(champs, donnees) d'une fiche ; known_episodes : dates et noms deja connus, pour ne pas les relire."""
     if source == "igdb":
         return igdb.details(client, settings, external_id)
     base, data = tmdb.details(client, settings, kind, external_id, today)
     if kind == "SERIE":
-        data["airDates"] = tmdb.air_dates(client, settings, external_id, data["seasons"], known_dates or {})
+        data["episodes"] = tmdb.episodes(client, settings, external_id, data["seasons"], known_episodes or {})
     return base, data
 
 
@@ -141,8 +141,8 @@ def refresh(
     if not force and recent and not _announced_aired(title, now.date()):
         return False
     try:
-        known_dates = data_of(title).get("airDates")
-        base, data = fetch(client, settings, title.kind, title.source, title.external_id, now.date(), known_dates)
+        known_episodes = data_of(title).get("episodes")
+        base, data = fetch(client, settings, title.kind, title.source, title.external_id, now.date(), known_episodes)
     except (*SOURCE_ERRORS, tmdb.NotConfiguredError) as e:
         LOG.warning("Fiche %s non mise a jour : %s", title.name, e)
         return False
@@ -216,22 +216,36 @@ def all_episodes(title: Title, today: date) -> list[tuple[int, int]]:
     return [(s["number"], e) for s in aired_seasons(title, today) for e in range(1, s["episodes"] + 1)]
 
 
-def to_watch(title: Title, seen: set[tuple[int, int]], today: date) -> tuple[int, str | None]:
+def to_watch(title: Title, seen: set[tuple[int, int]], today: date) -> list[dict]:
     """
-    (nombre d'episodes deja diffuses pas encore vus, date de diffusion du plus ancien d'entre eux). Date None :
-    rien a voir, ou dates inconnues (fiche pas encore relue, serie importee sans fiche).
+    Episodes deja diffuses pas encore vus, dans l'ordre : [{season, episode, date, name}]. Date None et nom vide
+    s'ils sont inconnus (fiche pas encore relue, serie importee sans fiche).
     """
-    missing = [e for e in all_episodes(title, today) if e not in seen]
-    by_season = data_of(title).get("airDates") or {}
+    by_season = data_of(title).get("episodes") or {}
     nxt = _next_episode(title)
-    dates = []
-    for season, episode in missing:
+    result = []
+    for season, episode in all_episodes(title, today):
+        if (season, episode) in seen:
+            continue
         known = by_season.get(str(season), [])
-        if episode <= len(known) and known[episode - 1]:
-            dates.append(known[episode - 1])
-        elif nxt is not None and (season, episode) == (nxt["season"], nxt["episode"]):
-            dates.append(nxt["date"])  # annonce par la fiche, sorti depuis
-    return len(missing), min(dates, default=None)
+        info = known[episode - 1] if episode <= len(known) else {}
+        if not info.get("date") and nxt is not None and (season, episode) == (nxt["season"], nxt["episode"]):
+            info = nxt  # annonce par la fiche, sorti depuis
+        result.append({"season": season, "episode": episode, "date": info.get("date"), "name": info.get("name") or ""})
+    return result
+
+
+def all_to_watch(session: Session, person: int, today: date) -> list[dict]:
+    """Tous les episodes a voir d'une personne (series abandonnees exclues), par date ; sans date a la fin."""
+    seen = seen_by_title(session, person)
+    titles = session.scalars(
+        select(Title)
+        .join(PersonTitle, PersonTitle.title_id == Title.id)
+        .where(PersonTitle.person_id == person, Title.kind == "SERIE", PersonTitle.abandoned.is_(False))
+    ).all()
+    rows = [{"series": t.name, **e} for t in titles for e in to_watch(t, seen.get(t.id, set()), today)]
+    rows.sort(key=lambda r: (r["date"] is None, r["date"] or "", r["series"], r["season"], r["episode"]))
+    return rows
 
 
 def seen_episodes(session: Session, person: int, title_id: int) -> set[tuple[int, int]]:
@@ -271,10 +285,7 @@ def remaining(session: Session, person: int, kind: str, today: date) -> dict:
     seen = seen_by_title(session, person) if kind == "SERIE" else {}
     by_year: dict[int | None, dict] = {}
     for title, _pt in session.execute(query).all():
-        if kind == "SERIE":
-            count, _ = to_watch(title, seen.get(title.id, set()), today)
-        else:
-            count = 1
+        count = len(to_watch(title, seen.get(title.id, set()), today)) if kind == "SERIE" else 1
         if count:
             year = by_year.setdefault(title.year, {"year": title.year, "count": 0, "titles": 0})
             year["count"] += count

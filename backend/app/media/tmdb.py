@@ -148,32 +148,48 @@ def details(client: httpx.Client, settings: Settings, kind: str, tmdb_id: str, t
     return base, data
 
 
-def air_dates(
+def _season_episodes(season: dict, count: int) -> list[dict] | None:
+    """
+    [{"date", "name"}] des `count` premiers episodes d'une saison (reponse "season/N" de TMDB) ; None si vide.
+    Certaines series continuent leur numerotation d'une saison a l'autre (saison 2 a partir de l'episode 62) :
+    les episodes sont comptes depuis le premier de la saison, comme dans nos episodes coches.
+    """
+    found = {e["episode_number"]: e for e in season.get("episodes") or []}
+    if not found:
+        return None
+    first = min(found)
+    ordered = [found.get(first + n, {}) for n in range(count)]
+    return [{"date": e.get("air_date") or None, "name": e.get("name") or ""} for e in ordered]
+
+
+def episodes(
     client: httpx.Client, settings: Settings, tmdb_id: str, seasons: list[dict], known: dict[str, list]
 ) -> dict[str, list]:
     """
-    Dates de diffusion des episodes deja sortis : {"1": ["2020-01-10", None...]}, par saison et dans l'ordre des
-    episodes (None : date inconnue de TMDB). Seules les saisons incompletes dans `known` sont relues ; si TMDB
-    ne repond pas, on garde ce qu'on sait (la fiche, elle, reste valable).
+    Date de diffusion et nom des episodes deja sortis : {"1": [{"date": "2020-01-10", "name": "Pilote"}...]}, par
+    saison et dans l'ordre (date None : inconnue de TMDB). Seules les saisons incompletes dans `known` sont
+    relues ; si TMDB ne repond pas, on garde ce qu'on sait (la fiche, elle, reste valable).
     """
-    dates = {str(s["number"]): list(known.get(str(s["number"]), []))[: s["episodes"]] for s in seasons}
-    missing = [s for s in seasons if len(dates[str(s["number"])]) < s["episodes"] or None in dates[str(s["number"])]]
+    result = {str(s["number"]): known.get(str(s["number"]), [])[: s["episodes"]] for s in seasons}
+
+    def incomplete(season: dict) -> bool:
+        have = result[str(season["number"])]
+        return len(have) < season["episodes"] or any(e["date"] is None for e in have)
+
+    missing = [s for s in seasons if incomplete(s)]
     for i in range(0, len(missing), SEASONS_PER_CALL):
         batch = missing[i : i + SEASONS_PER_CALL]
         names = ",".join(f"season/{s['number']}" for s in batch)
         try:
             raw = _get(client, settings, f"/tv/{tmdb_id}", append_to_response=names)
             for s in batch:
-                found = {
-                    e["episode_number"]: e.get("air_date") or None
-                    for e in (raw.get(f"season/{s['number']}") or {}).get("episodes") or []
-                }
+                found = _season_episodes(raw.get(f"season/{s['number']}") or {}, s["episodes"])
                 if found:
-                    dates[str(s["number"])] = [found.get(n) for n in range(1, s["episodes"] + 1)]
+                    result[str(s["number"])] = found
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-            LOG.warning("Dates des episodes de la serie %s non lues : %s", tmdb_id, e)
+            LOG.warning("Episodes de la serie %s non lus : %s", tmdb_id, e)
             break
-    return dates
+    return result
 
 
 def _tv(raw: dict, today: date) -> dict:

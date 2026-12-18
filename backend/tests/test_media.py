@@ -1006,37 +1006,66 @@ def test_reste_a_voir_par_annee_et_au_total(client, tmdb_on):
     assert client.get("/api/media/remaining", params={"person": ME, "kind": "JEU"}).status_code == 422
 
 
-def seasons_dates(**seasons):
-    """Reponse TMDB "season/N" : seasons_dates(s1=["2020-01-10", ...])."""
+def seasons_dates(first=1, **seasons):
+    """Reponse TMDB "season/N" : seasons_dates(s1=["2020-01-10", ...]), numerotee a partir de `first`."""
     return {
-        f"season/{name[1:]}": {"episodes": [{"episode_number": n, "air_date": d} for n, d in enumerate(dates, 1)]}
+        f"season/{name[1:]}": {
+            "episodes": [{"episode_number": n, "air_date": d, "name": f"Nom {n}"} for n, d in enumerate(dates, first)]
+        }
         for name, dates in seasons.items()
     }
 
 
-def test_date_du_prochain_episode_a_voir(client, clock, tmdb_on):
-    dates = seasons_dates(s1=["2020-01-10", "2020-01-17", "2020-01-24"], s2=["2021-01-25", "2021-02-01"])
-    TV_OVERRIDES[80] = {**returning(80, next_date="2027-02-21"), **dates}
-    fiche = add(client, "SERIE", "80")
-    title_id = fiche["id"]
-    assert (fiche["remaining"], fiche["nextToWatchDate"]) == (5, "2020-01-10")
-    episodes(client, title_id, 1, 1, True)
-    card = listing(client, "SERIE", "EN_COURS")[0]
-    assert (card["remaining"], card["nextToWatchDate"]) == (4, "2020-01-17")
-    # Un trou : le plus ancien episode pas vu compte, meme si la suite est vue.
-    assert episodes(client, title_id, 2, None, True)["nextToWatchDate"] == "2020-01-17"
-    fiche = episodes(client, title_id, 1, None, True)
-    assert (fiche["remaining"], fiche["nextToWatchDate"]) == (0, None)
+def to_watch(client, person=ME, **params):
+    return client.get("/api/media/episodes", params={"person": person, **params}).json()
 
+
+def test_liste_des_episodes_a_voir(client, clock, tmdb_on):
+    assert to_watch(client) == {"items": [], "total": 0, "page": 1, "pages": 1, "undated": 0}
+    one = seasons_dates(s1=["2020-01-10", "2020-01-17", "2020-01-24"], s2=["2021-01-25", "2021-02-01"])
+    TV_OVERRIDES[80] = {**returning(80, "Alpha", next_date="2027-02-21"), **one}
+    alpha = add(client, "SERIE", "80")["id"]
+    two = seasons_dates(s1=["2020-01-12", "2020-01-19", None], s2=["2021-01-26", "2021-02-02"])
+    TV_OVERRIDES[81] = {**series(81, "Beta", 2020), **two}
+    beta = add(client, "SERIE", "81")["id"]
+    episodes(client, alpha, 1, 1, True)  # Alpha en cours, Beta pas commencee : les deux comptent
+
+    data = to_watch(client)
+    assert (data["total"], data["pages"], data["undated"]) == (9, 1, 1)
+    assert data["items"][0] == {
+        "series": "Beta", "season": 1, "episode": 1, "date": "2020-01-12", "name": "Nom 1"
+    }  # fmt: skip
+    dates = [e["date"] for e in data["items"]]
+    assert dates[:-1] == sorted(dates[:-1]) and dates[-1] is None  # sans date : a la fin
+    assert {e["series"] for e in data["items"][:3]} == {"Alpha", "Beta"}  # series melangees
+    assert data["total"] == client.get("/api/media/remaining", params={"person": ME, "kind": "SERIE"}).json()["total"]
+
+    page = to_watch(client, size=4, page=3)
+    assert (page["page"], page["pages"], len(page["items"])) == (3, 3, 1)
+    assert to_watch(client, size=4, page=9) == page  # page trop loin : la derniere
+    assert to_watch(client, person=WIFE)["total"] == 0
+    assert client.get("/api/media/episodes", params={"person": ME, "page": 0}).status_code == 422
+
+    client.put(f"/api/media/titles/{beta}/abandon", json={"person": ME, "abandoned": True})
+    episodes(client, alpha, 1, None, True)
+    episodes(client, alpha, 2, None, True)
+    assert to_watch(client)["total"] == 0
     # L'episode annonce est sorti, TMDB en panne : sa date annoncee sert.
     TV_OVERRIDES[80] = 500
     clock["now"] = datetime(2027, 2, 22, 6, 0, tzinfo=NOW.tzinfo)
-    card = listing(client, "SERIE", "EN_COURS")[0]
-    assert (card["remaining"], card["nextToWatchDate"]) == (1, "2027-02-21")
+    assert [(e["season"], e["episode"], e["date"]) for e in to_watch(client)["items"]] == [(3, 1, "2027-02-21")]
 
 
-def test_dates_des_episodes_relues_seulement_si_besoin(client, tmdb_on):
-    def date_calls():
+def test_numerotation_continue_d_une_saison_a_l_autre(client, tmdb_on):
+    second = seasons_dates(first=4, s2=["2021-01-25", "2021-02-01"])  # saison 2 : episodes 4 et 5
+    TV_OVERRIDES[80] = {**returning(80), **seasons_dates(s1=["2020-01-10"] * 3), **second}
+    add(client, "SERIE", "80")
+    last = to_watch(client)["items"][-1]
+    assert (last["season"], last["episode"], last["date"], last["name"]) == (2, 2, "2021-02-01", "Nom 5")
+
+
+def test_episodes_relus_seulement_si_besoin(client, tmdb_on):
+    def season_calls():
         return [
             c.request.url.params["append_to_response"]
             for c in tmdb_on.calls
@@ -1045,14 +1074,14 @@ def test_dates_des_episodes_relues_seulement_si_besoin(client, tmdb_on):
 
     TV_OVERRIDES[80] = returning(80)  # TMDB ne donne aucune date : la fiche reste utilisable
     fiche = add(client, "SERIE", "80")
-    assert (fiche["remaining"], fiche["nextToWatchDate"]) == (5, None)
+    assert (fiche["remaining"], to_watch(client)["undated"]) == (5, 5)
     dates = seasons_dates(s1=["2020-01-10", "2020-01-17", "2020-01-24"], s2=["2021-01-25", None])
     TV_OVERRIDES[80] = {**returning(80), **dates}
-    refresh = f"/api/media/titles/{fiche['id']}/refresh"
-    assert client.post(refresh, params={"person": ME}).json()["nextToWatchDate"] == "2020-01-10"
-    client.post(refresh, params={"person": ME})
+    for _ in range(2):
+        client.post(f"/api/media/titles/{fiche['id']}/refresh", params={"person": ME})
+    assert to_watch(client)["undated"] == 1
     # Saison 1 complete : plus relue ; saison 2 : une date manque encore.
-    assert date_calls() == ["season/1,season/2", "season/1,season/2", "season/2"]
+    assert season_calls() == ["season/1,season/2", "season/1,season/2", "season/2"]
 
 
 def test_etats_recalcules_au_demarrage(tmp_path, settings):
