@@ -70,18 +70,22 @@
           <template v-else>Pas de suggestion de l'IA</template>
           <template v-if="m.reason"> · {{ m.reason }}</template>
         </p>
-        <div class="choices" role="group" :aria-label="`Ranger « ${m.subject} »`">
-          <button
-            v-for="s in m.suggestions"
-            :key="s"
-            type="button"
-            class="secondary chip"
-            :disabled="busy === m.id"
-            @click="file(m, s)"
-          >
-            🏷️ {{ s }}{{ labels.includes(s) ? '' : ' (nouvelle)' }}
-          </button>
-        </div>
+        <!-- Valider une suggestion : etiquette appliquee dans Gmail, mail range (a la main), sorti de la file. -->
+        <ul v-if="m.suggestions.length" class="suggestions" :aria-label="`Suggestions pour « ${m.subject} »`">
+          <li v-for="s in m.suggestions" :key="s">
+            <span class="tag">🏷️ {{ s }}</span>
+            <span v-if="!labels.includes(s)" class="muted small">(nouvelle)</span>
+            <button
+              type="button"
+              class="validate"
+              :disabled="busy === m.id"
+              :aria-label="`Valider l'étiquette ${s}`"
+              @click="file(m, s)"
+            >
+              ✓ Valider
+            </button>
+          </li>
+        </ul>
         <form class="custom" @submit.prevent="file(m, typed[m.id])">
           <label class="sr-only" :for="`label-${m.id}`">Autre étiquette</label>
           <input
@@ -214,9 +218,11 @@ async function sort() {
 async function decide(mail, action) {
   busy.value = mail.id
   error.value = ''
+  notice.value = ''
   try {
     const done = await action()
     pending.value = pending.value.filter(m => m.id !== mail.id)
+    notice.value = done.label ? `« ${mail.subject} » rangé dans ${done.label}.` : `« ${mail.subject} » laissé tel quel.`
     await loadHistory()
     if (done.label && !labels.value.includes(done.label)) labels.value = [...labels.value, done.label].sort((a, b) => a.localeCompare(b, 'fr'))
     if (state.value) state.value.pending = pending.value.length
@@ -279,8 +285,20 @@ button.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
 .subject { font-weight: 600; }
 .snippet { font-size: 14px; line-height: 1.4; }
 .why { font-size: 13px; }
-.choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.chip { min-height: 34px; padding: 4px 12px; font-size: 14px; border-radius: 999px; }
+.suggestions { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.suggestions li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.small { font-size: 13px; }
+.validate {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid var(--success);
+  background: var(--success);
+  color: #fff;
+}
+.validate:disabled { opacity: 0.6; }
 .custom { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .custom input { flex: 1 1 220px; }
 .log { list-style: none; padding: 0; margin: 0; }

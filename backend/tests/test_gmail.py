@@ -258,6 +258,28 @@ def test_validation_manuelle(client, google, session):
     assert "Nouvelles étiquettes : Voyages, Amis proches" in section["lines"]
 
 
+def test_valider_une_suggestion(client, google, session):
+    """Bouton "Valider" d'une suggestion : etiquette existante appliquee, mail range "a la main", file videe."""
+    connect(client)
+    client.post("/api/gmail/sort")
+    mail = client.get("/api/gmail/pending").json()[0]
+    assert mail["suggestions"] == ["Amis", "Banque"]
+    creations = google["create"].call_count
+
+    done = client.post(f"/api/gmail/pending/{mail['id']}", json={"action": "label", "label": "Banque"}).json()
+    assert (done["status"], done["label"], done["labelCreated"]) == ("VALIDE", "Banque", False)
+    assert done["classifiedAt"] == "2027-01-19T06:00"
+    # Etiquette deja dans Gmail : appliquee (archive, lu), rien de cree.
+    assert modify_body(google, "m3") == {"addLabelIds": ["L1"], "removeLabelIds": ["INBOX", "UNREAD"]}
+    assert google["create"].call_count == creations
+
+    # Plus dans la file (ni ses autres suggestions), dans l'historique comme range a la main.
+    assert client.get("/api/gmail/pending").json() == []
+    assert client.get("/api/gmail/status").json()["pending"] == 0
+    item = client.get("/api/gmail/history", params={"q": "paul"}).json()["items"][0]
+    assert (item["status"], item["label"]) == ("VALIDE", "Banque")
+
+
 def test_choix_manuel_retenu_pour_l_expediteur(client, google, mock_http, monkeypatch):
     connect(client)
     client.post("/api/gmail/sort")
