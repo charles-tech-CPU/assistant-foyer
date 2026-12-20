@@ -74,7 +74,9 @@ export default {
   startPokemonRound: (person, mode, generation = null, type = null) =>
     client.post('/pokemon/rounds', { person, mode, generation, type }).then(data),
   getPokemonRound: id => client.get(`/pokemon/rounds/${id}`).then(data),
-  answerPokemon: (id, answer) => client.post(`/pokemon/rounds/${id}/answer`, { answer }).then(data),
+  // cell : case visee (Pokemorpion), null dans les autres modes
+  answerPokemon: (id, answer, cell = null) =>
+    client.post(`/pokemon/rounds/${id}/answer`, { answer, cell }).then(data),
   pokemonHint: (id, kind) => client.post(`/pokemon/rounds/${id}/hint`, { kind }).then(data),
   finishPokemonRound: id => client.post(`/pokemon/rounds/${id}/finish`).then(data),
 

@@ -8,7 +8,7 @@
       <div class="actions">
         <span v-if="remaining !== null && !round.finished" class="timer" :class="{ low: remaining <= 10 }">{{ remaining }} s</span>
         <button v-if="!round.finished" type="button" class="secondary" :disabled="busy" @click="emit('finish')">
-          {{ round.kind === 'list' ? "J'ai fini" : 'Abandonner' }}
+          {{ round.kind === 'list' || round.kind === 'grid' ? "J'ai fini" : 'Abandonner' }}
         </button>
       </div>
     </div>
@@ -33,6 +33,14 @@
         </tr>
       </tbody>
     </table>
+
+    <template v-if="round.kind === 'grid'">
+      <QuizGrid :round="round" :selected="cell" :busy="busy" @select="selectCell" />
+      <p v-if="!round.finished" class="muted small">
+        Choisis une case, puis tape un nom. Plus les réponses sont rares, plus la case vaut de points ; une erreur lui
+        enlève 1 point (au moins 1 reste).
+      </p>
+    </template>
 
     <!-- Choix (duel, intrus) -->
     <div v-if="round.kind === 'choice'" class="choices">
@@ -174,6 +182,7 @@
 <script setup>
 // Une partie de quiz : question, reponse (texte, numero ou choix), indices, chrono et resultat.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import QuizGrid from './QuizGrid.vue'
 
 const props = defineProps({
   round: { type: Object, required: true },
@@ -183,6 +192,24 @@ const emit = defineEmits(['answer', 'hint', 'finish', 'again', 'menu', 'expired'
 
 const text = ref('')
 const input = ref(null)
+
+// Grille : case visee (index ligne par ligne) ; une fois remplie, on passe a la prochaine case vide.
+const cell = ref(null)
+watch(
+  () => props.round,
+  round => {
+    if (round.kind !== 'grid') return
+    const free = i => !round.cells[i].pokemon
+    if (cell.value !== null && free(cell.value)) return
+    const next = round.cells.findIndex((_, i) => free(i))
+    cell.value = next === -1 ? null : next
+  },
+  { immediate: true }
+)
+function selectCell(index) {
+  cell.value = index
+  input.value?.focus()
+}
 
 const revealed = computed(() => props.round.finished || props.round.hints.some(h => h.kind === 'image'))
 const mainImage = computed(() => props.round.question.imageUrl ?? null)
@@ -217,7 +244,7 @@ const MATCH = {
 async function send() {
   const value = text.value.trim()
   if (!value) return
-  emit('answer', value)
+  emit('answer', value, cell.value)
   text.value = ''
   await nextTick()
   input.value?.focus()

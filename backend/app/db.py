@@ -52,6 +52,9 @@ def _add_missing_columns(engine: Engine) -> None:
                 conn.execute(text(f"ALTER TABLE child_attempt ADD COLUMN {column} INTEGER"))
     if "abandoned" not in {c["name"] for c in inspect(engine).get_columns("person_title")}:
         _migrate_series_states(engine)
+    if "evolution_methods" not in {c["name"] for c in inspect(engine).get_columns("pokemon")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE pokemon ADD COLUMN evolution_methods VARCHAR(60)"))
     # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.
     if inspect(engine).has_table("film_swipe"):
         with engine.begin() as conn:

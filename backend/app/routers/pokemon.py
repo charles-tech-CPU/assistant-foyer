@@ -14,6 +14,7 @@ from app.db import get_session
 from app.deps import get_now
 from app.models import QuizRound
 from app.pokemon import quiz
+from app.pokemon.grid import CELLS
 
 router = APIRouter(prefix="/api/pokemon", tags=["quiz pokemon"])
 
@@ -33,6 +34,7 @@ class StartIn(BaseModel):
 
 class AnswerIn(BaseModel):
     answer: str = Field(max_length=100)
+    cell: int | None = Field(default=None, ge=0, lt=CELLS)  # Pokemorpion : case visee, ligne par ligne
 
 
 class HintIn(BaseModel):
@@ -92,7 +94,7 @@ def get_round(round_id: int, session: SessionDep, now: NowDep) -> dict:
 def answer_round(round_id: int, body: AnswerIn, session: SessionDep, now: NowDep) -> dict:
     round_ = _round(session, round_id)
     try:
-        quiz.answer(session, round_, body.answer, now)
+        quiz.answer(session, round_, body.answer, now, body.cell)
     except quiz.QuizError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return quiz.view(session, round_)

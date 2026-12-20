@@ -145,6 +145,7 @@ def test_statut_et_modes(client, pokedex):
         "fort",
         "devine",
         "tout",
+        "morpion",
     ]
     assert modes[0]["hints"][0] == {"kind": "image", "label": "Image en couleur"}
 
@@ -450,12 +451,46 @@ def pokemon_data(dex, types):
     }
 
 
+def evolution(trigger, item=None, form=None, **conditions):
+    return {
+        "trigger": {"name": trigger},
+        "item": {"name": item} if item else None,
+        "evolved_pokemon_form": {"name": form} if form else None,
+        **conditions,
+    }
+
+
+def test_methodes_d_evolution():
+    methods = importer.evolution_methods
+    level = evolution("level-up", min_level=22)
+    alola = evolution("use-item", item="ice-stone", form="sandslash-alola")
+    assert methods([level, alola]) == "level"  # la forme regionale ne compte pas...
+    assert methods([alola]) == "stone"  # ... sauf s'il n'y a qu'elle
+    assert methods([evolution("trade"), evolution("level-up", min_happiness=160)]) == "happiness,trade"
+    assert methods([evolution("use-item", item="black-augurite")]) == methods([]) == ""
+
+
 def test_import_pokeapi(session, mock_http):
     mock_http.get(f"{API}/pokemon-species", params={"limit": "100000"}).respond(
         json={"results": [{"url": f"{API}/pokemon-species/26/"}, {"url": f"{API}/pokemon-species/25/"}]}
     )
     mock_http.get(f"{API}/pokemon-species/25").respond(json=species(25, "pikachu", "Pikachu", "i"))
     mock_http.get(f"{API}/pokemon-species/26").respond(json=species(26, "raichu", "Raichu", "i", evolves_from=25))
+    chain = mock_http.get(f"{API}/evolution-chain/10").respond(
+        json={
+            "chain": {
+                "species": {"url": f"{API}/pokemon-species/25/"},
+                "evolution_details": [],
+                "evolves_to": [
+                    {
+                        "species": {"url": f"{API}/pokemon-species/26/"},
+                        "evolution_details": [evolution("use-item", item="thunder-stone")],
+                        "evolves_to": [],
+                    }
+                ],
+            }
+        }
+    )
     mock_http.get(f"{API}/pokemon/25").respond(json=pokemon_data(25, ["electric"]))
     # Une erreur passagere est retentee.
     responses = iter([httpx.Response(500), httpx.Response(200, json=pokemon_data(26, ["electric", "fairy"]))])
@@ -469,6 +504,8 @@ def test_import_pokeapi(session, mock_http):
     assert (raichu.hp, raichu.speed, raichu.height, raichu.weight) == (10, 60, 4, 60)
     assert (raichu.evolves_from, raichu.chain_id, raichu.image_url) == (25, 10, "art26.png")
     assert session.get(Pokemon, 25).type2 is None
+    assert (session.get(Pokemon, 25).evolution_methods, raichu.evolution_methods) == ("", "stone")
+    assert chain.call_count == 1  # une famille n'est lue qu'une fois
 
     with httpx.Client() as client:  # relancer met a jour sans doublon, --max limite
         assert importer.import_all(session, client, NOW, limit=1) == 1
@@ -555,3 +592,10 @@ def test_classement(client, pokedex, pick):
     by_mode = client.get("/api/pokemon/leaderboard", params={"mode": "generation"}).json()
     assert [(b["person"], b["points"], b["rank"]) for b in by_mode] == [(ME, 3, 1), (WIFE, 1, 2)]
     assert client.get("/api/pokemon/leaderboard", params={"mode": "zz"}).status_code == 422
+
+
+def test_import_des_evolutions_seules(settings, monkeypatch, tmp_path, mock_http, capsys):
+    settings.database_url = f"sqlite:///{tmp_path / 'p.db'}"
+    monkeypatch.setattr(importer, "get_settings", lambda: settings)
+    importer.main(["--evolutions"])
+    assert "0 familles d'evolution lues." in capsys.readouterr().out

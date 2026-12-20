@@ -143,7 +143,8 @@ async function update(action, fallback) {
   if (next.finished) void loadScores()
 }
 
-const answer = value => update(() => api.answerPokemon(round.value.id, String(value)), 'Réponse non enregistrée.')
+const answer = (value, cell = null) =>
+  update(() => api.answerPokemon(round.value.id, String(value), cell), 'Réponse non enregistrée.')
 const hint = kind => update(() => api.pokemonHint(round.value.id, kind), 'Indice indisponible.')
 const finish = () => update(() => api.finishPokemonRound(round.value.id), 'Impossible de terminer la partie.')
 const refresh = () => update(() => api.getPokemonRound(round.value.id), 'Impossible de relire la partie.')

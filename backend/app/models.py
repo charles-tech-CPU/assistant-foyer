@@ -147,6 +147,8 @@ class Pokemon(Base):
     image_url: Mapped[str] = mapped_column(String(300), nullable=True)
     evolves_from: Mapped[int] = mapped_column(Integer, nullable=True)  # numero du Pokemon d'avant
     chain_id: Mapped[int] = mapped_column(Integer, nullable=True)  # meme chaine = meme famille d'evolution
+    # Comment on l'obtient depuis le Pokemon d'avant : "stone", "level,trade"... ; NULL = pas encore importe
+    evolution_methods: Mapped[str] = mapped_column(String(60), nullable=True)
     imported_at: Mapped[datetime] = mapped_column(DateTime)
 
 

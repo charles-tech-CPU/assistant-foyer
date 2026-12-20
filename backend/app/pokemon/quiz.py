@@ -7,7 +7,8 @@ Types de modes :
 - "number" : un numero du Pokedex a trouver, avec "plus grand" / "plus petit" ;
 - "list"   : le plus de noms possibles d'un ensemble (1 point par nom trouve) ;
 - "choice" : un choix parmi des propositions, une seule tentative ;
-- "guess"  : un Pokemon secret a deviner nom apres nom, chaque proposition comparee au secret (facon Pokedle).
+- "guess"  : un Pokemon secret a deviner nom apres nom, chaque proposition comparee au secret (facon Pokedle) ;
+- "grid"   : une grille 3x3 a remplir, un Pokemon different par case (criteres : grid.py).
 
 Les noms sont acceptes en francais ou en anglais, sans accents ni majuscules, avec une faute de frappe pour les
 noms d'au moins 5 lettres.
@@ -23,38 +24,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Pokemon, QuizRound
+from app.pokemon import grid
+from app.pokemon.labels import STATS, TYPES_FR
 from app.textmatch import distance
 
 rng = random.Random()
 
-TYPES_FR = {
-    "normal": "Normal",
-    "fire": "Feu",
-    "water": "Eau",
-    "grass": "Plante",
-    "electric": "Électrik",
-    "ice": "Glace",
-    "fighting": "Combat",
-    "poison": "Poison",
-    "ground": "Sol",
-    "flying": "Vol",
-    "psychic": "Psy",
-    "bug": "Insecte",
-    "rock": "Roche",
-    "ghost": "Spectre",
-    "dragon": "Dragon",
-    "dark": "Ténèbres",
-    "steel": "Acier",
-    "fairy": "Fée",
-}
-STATS = {
-    "hp": "PV",
-    "attack": "Attaque",
-    "defense": "Défense",
-    "sp_attack": "Attaque Spéciale",
-    "sp_defense": "Défense Spéciale",
-    "speed": "Vitesse",
-}
 # Criteres du duel : (colonne, question)
 COMPARE = {
     "hp": "Lequel a le plus de PV ?",
@@ -168,6 +143,13 @@ MODES = {
         "tu la reprends quand tu veux.",
         "kind": "list",
         "hints": ["number", "silhouette"],
+    },
+    "morpion": {
+        "label": "Pokémorpion",
+        "description": "Une grille 3 × 3 : trouve pour chaque case un Pokémon qui respecte le critère de sa ligne et "
+        "celui de sa colonne. Chaque Pokémon ne sert qu'une fois !",
+        "kind": "grid",
+        "hints": [],
     },
 }
 # Modes au long cours : la partie reste ouverte (reprise a chaque visite), ses points comptent au fur et a mesure.
@@ -438,6 +420,18 @@ def _question_tout(session: Session, generation: int | None, **_) -> dict:
     return _new_state(question, answer)
 
 
+def _question_morpion(session: Session, generation: int | None, **_) -> dict:
+    built = grid.build(rng, _pool(session, generation), _all(session))
+    if built is None:
+        raise QuizError("Pas assez de Pokémon pour construire une grille.")
+    rows, cols, cells = built
+    question = {"prompt": "Remplis la grille : un Pokémon différent par case.", "rows": rows, "cols": cols}
+    # "found" suit l'ordre des reponses ; "placed" dit dans quelle case. Les valables ne sont jamais envoyes a l'ecran.
+    return _new_state(
+        question, [], cells=cells, placed=[None] * grid.CELLS, earned=[0] * grid.CELLS, misses=[0] * grid.CELLS
+    )
+
+
 QUESTIONS = {
     "qui": _question_qui,
     "types": _question_types,
@@ -451,6 +445,7 @@ QUESTIONS = {
     "fort": _question_fort,
     "devine": _question_devine,
     "tout": _question_tout,
+    "morpion": _question_morpion,
 }
 
 
@@ -522,7 +517,7 @@ def check_time(session: Session, round_: QuizRound, now: datetime) -> None:
         session.commit()
 
 
-def answer(session: Session, round_: QuizRound, value: str, now: datetime) -> None:
+def answer(session: Session, round_: QuizRound, value: str, now: datetime, cell: int | None = None) -> None:
     if round_.finished:
         raise QuizError("Cette partie est terminée.")
     state = _state(round_)
@@ -540,6 +535,8 @@ def answer(session: Session, round_: QuizRound, value: str, now: datetime) -> No
             _finish(round_, state, _list_points(state), now)
         else:
             _answer_list(session, round_, state, value, now)
+    elif kind == "grid":
+        _answer_grid(session, round_, state, value, now, cell)
     else:
         _answer_single(session, round_, state, value, now)
     if round_.mode in SAVED_MODES and not round_.finished:
@@ -674,6 +671,44 @@ def _answer_list(session: Session, round_: QuizRound, state: dict, value: str, n
         _finish(round_, state, _list_points(state), now)
 
 
+def _cell_points(state: dict, cell: int) -> int:
+    """Valeur actuelle d'une case : sa rarete, moins 1 par erreur dans cette case (au moins 1)."""
+    return max(1, grid.points(len(state["cells"][cell])) - state["misses"][cell])
+
+
+def _answer_grid(session: Session, round_: QuizRound, state: dict, value: str, now: datetime, cell: int | None) -> None:
+    if cell is None:
+        raise QuizError("Choisis une case.")
+    if state["placed"][cell] is not None:
+        raise QuizError("Cette case est déjà remplie.")
+    pokemons = _all(session)
+    used = set(state["found"])
+    valid = set(state["cells"][cell])
+    ids = recognize(value, pokemons, valid - used)
+    if not ids:
+        state["feedback"] = {"ok": False, "message": f"Je ne connais pas « {value} »."}
+        return
+    names = {p.id: p.name_fr for p in pokemons}
+    good = next((i for i in ids if i in valid - used), None)
+    if good is not None:
+        earned = _cell_points(state, cell)
+        state["placed"][cell] = good
+        state["earned"][cell] = earned
+        state["found"].append(good)
+        state["feedback"] = {"ok": True, "message": f"{names[good]} : oui ! +{earned}"}
+        if None not in state["placed"]:
+            state["feedback"] = {"ok": True, "message": "Grille complète, bravo !"}
+            _finish(round_, state, sum(state["earned"]), now)
+        return
+    already = next((i for i in ids if i in used), None)
+    if already is not None:  # pas une erreur : rien n'est perdu
+        state["feedback"] = {"ok": False, "message": f"{names[already]} est déjà dans la grille."}
+        return
+    state["wrong"] += 1
+    state["misses"][cell] += 1
+    state["feedback"] = {"ok": False, "message": f"{names[ids[0]]} : non."}
+
+
 def hint(session: Session, round_: QuizRound, kind: str) -> None:
     if round_.finished:
         raise QuizError("Cette partie est terminée.")
@@ -720,7 +755,8 @@ def give_up(session: Session, round_: QuizRound, now: datetime) -> None:
     if round_.finished:
         return
     state = _state(round_)
-    points = _list_points(state) if kind_of(round_, state) == "list" else 0
+    kind = kind_of(round_, state)
+    points = {"list": _list_points(state), "grid": sum(state.get("earned", []))}.get(kind, 0)
     state["feedback"] = {"ok": None, "message": "Partie terminée."}
     _finish(round_, state, points, now)
     session.commit()
@@ -766,10 +802,22 @@ def view(session: Session, round_: QuizRound) -> dict:
         if round_.mode == "intrus":  # les types se devoilent a la fin
             choices = [{**c, "types": types_fr(pokemons[int(c["key"])])} for c in state["question"]["choices"]]
             result["question"] = {**state["question"], "choices": choices}
+    if kind == "grid":
+        result["cells"] = [_cell_view(state, i, pokemons, round_.finished) for i in range(grid.CELLS)]
     if round_.mode in SAVED_MODES:
         result["saved"] = True
         result["byGeneration"] = _by_generation(session, state)
     return result
+
+
+def _cell_view(state: dict, cell: int, pokemons: dict[int, Pokemon], finished: bool) -> dict:
+    """Une case : son Pokemon et ses points. A la fin, combien de reponses existaient, jamais lesquelles."""
+    placed = pokemons.get(state["placed"][cell])
+    return {
+        "pokemon": summary(placed) if placed else None,
+        "points": state["earned"][cell] if placed else _cell_points(state, cell),
+        "possible": len(state["cells"][cell]) if finished else None,
+    }
 
 
 def _by_generation(session: Session, state: dict) -> list[dict]:

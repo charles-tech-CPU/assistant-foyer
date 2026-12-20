@@ -93,6 +93,7 @@ Onglet **Pokémon** : des quiz pour toute la famille, avec un score par personne
 
 ```bash
 docker exec assistant-foyer-backend python -m app.pokemon.importer   # ~1025 Pokémon, quelques minutes ; relancer met à jour
+docker exec assistant-foyer-backend python -m app.pokemon.importer --evolutions   # seulement les méthodes d'évolution, pour un Pokédex importé avant le Pokémorpion
 ```
 
 - Les parties se jouent côté serveur : la réponse reste cachée jusqu'à la fin. Les noms sont acceptés en français ou en anglais, sans accents ni majuscules, avec une faute de frappe (à partir de 5 lettres).
@@ -111,6 +112,14 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer   # ~1025 Pok
 | Évolutions | « En quoi évolue X ? » (toute évolution acceptée) ou « De quel Pokémon évolue X ? » | 4, −1 par indice ou erreur |
 | L'intrus | Quatre Pokémon, trois partagent un type | 2 (−1 si on demande le type commun) |
 | Tous les Pokémon | Citer l'intégralité du Pokédex, toutes générations ; la partie est **gardée** (on la reprend à chaque visite, progression par génération) jusqu'à « J'ai fini » | 1 par Pokémon, comptés au fur et à mesure |
+| Pokémorpion | Grille 3 × 3 : pour chaque case, un Pokémon qui respecte le critère de sa ligne **et** celui de sa colonne ; chaque Pokémon ne sert qu'une fois | 1 à 5 par case selon la rareté, −1 par erreur dans la case (au moins 1) |
+
+**Pokémorpion** (`app/pokemon/grid.py`) : critères tirés au hasard parmi le type, simple ou double type, la génération,
+le stade d'évolution, la méthode d'évolution (pierre, niveau, échange, bonheur), les statistiques (100 / 120 ou plus,
+50 / 40 ou moins), la taille et le poids. Chaque grille tirée peut être remplie avec 9 Pokémon différents, avec si
+possible au moins 4 réponses par case. Une case vaut 5 points jusqu'à 5 réponses possibles, 4 jusqu'à 15, 3 jusqu'à 40,
+2 jusqu'à 100, sinon 1. Les réponses possibles ne sont jamais affichées ; leur **nombre** l'est à la fin. Les méthodes
+d'évolution ne sont proposées qu'une fois importées (`--evolutions`).
 
 **Classement** (sous les modes) : points de toutes les personnes du foyer, tous modes additionnés ou pour un mode ;
 à égalité de points, même rang (le meilleur record s'affiche d'abord). `GET /api/pokemon/leaderboard?mode=`.
