@@ -52,6 +52,9 @@ De même pour foot-results (`app/foot.py`), avec un slot `equipe` (`AMAZON.Searc
 (adversaire, domicile ou extérieur, date et heure si elles sont connues, compétition), clubs et sélections. Surnoms et
 sigles (« l'OM », « le Barça ») : `ALIASES` dans `app/sources/teams.py` ; « Paris » désigne le PSG.
 
+Les phrases étant les mêmes pour les deux sports, Alexa peut se tromper d'intent : un nom inconnu du sport attendu est
+cherché dans l'autre avant de répondre qu'il n'est pas suivi.
+
 Le SDK officiel d'Amazon (`ask-sdk-webservice-support`) vérifie signature, certificat et horodatage, et le skill doit
 être `ALEXA_SKILL_ID` ; toute autre requête reçoit une erreur 400.
 

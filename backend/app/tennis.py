@@ -1,6 +1,7 @@
 """
 Questions vocales sur un joueur de tennis : dernier match joue et prochain match, lus dans tennis-results (fiche du
-joueur et tableaux). Chaque fonction renvoie la phrase a dire ; httpx.HTTPError si tennis-results ne repond pas.
+joueur et tableaux). Chaque fonction renvoie la phrase a dire, ou None si le joueur est inconnu ; httpx.HTTPError si
+tennis-results ne repond pas.
 """
 
 import re
@@ -94,13 +95,13 @@ def _status(entry: dict) -> str:
     return " et ".join(p for p in parts if p) or "qui n'est pas tête de série"
 
 
-def _about_player(client: httpx.Client, base_url: str, said: str, answer: Callable[[str, dict], str]) -> str:
-    """Retrouve le joueur puis repond avec son nom et sa fiche ; sinon dit pourquoi ce n'est pas possible."""
+def _about_player(client: httpx.Client, base_url: str, said: str, answer: Callable[[str, dict], str]) -> str | None:
+    """Retrouve le joueur puis repond avec son nom et sa fiche ; None s'il est inconnu."""
     found = find_players(said, get_json(client, f"{base_url}/api/players"))
     if len(found) > 1:
         found = [p for p in found if p.get("favorite")] or found
     if not found:
-        return f"{said} ne fait pas partie des joueurs que je suis."
+        return None
     if len(found) > 1:
         names = [player_name(p) for p in found[:4]]
         return f"Il y a plusieurs joueurs de ce nom, par exemple {' ou '.join(names)}. Redemandez avec le prénom."
@@ -108,7 +109,7 @@ def _about_player(client: httpx.Client, base_url: str, said: str, answer: Callab
     return answer(player_name(found[0]), profile)
 
 
-def last_match(client: httpx.Client, base_url: str, said: str) -> str:
+def last_match(client: httpx.Client, base_url: str, said: str) -> str | None:
     def answer(name: str, profile: dict) -> str:
         # Tournois et matchs sont deja ranges du plus recent au plus ancien ; un "bye" n'est pas un match joue.
         played = ((t, m) for t in profile["tournaments"] for m in t["matches"] if not m["bye"])
@@ -159,7 +160,7 @@ def _describe_next(name: str, tournament: str, coming: list[tuple[dict, dict | N
     return f"{start}, mais l'adversaire n'est pas encore connu : il sort d'un match qui reste à jouer."
 
 
-def next_match(client: httpx.Client, base_url: str, said: str) -> str:
+def next_match(client: httpx.Client, base_url: str, said: str) -> str | None:
     def answer(name: str, profile: dict) -> str:
         player_id = profile["player"]["id"]
         waiting = None

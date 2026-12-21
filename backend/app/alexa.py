@@ -81,8 +81,8 @@ HELP = (
 
 # Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
 AddEvent = Callable[[str, date, time | None, bool], bool]
-# Phrase a dire pour le nom entendu (joueur, equipe) ; httpx.HTTPError si l'appli de resultats ne repond pas.
-Answer = Callable[[str], str]
+# Phrase a dire pour le nom entendu, None s'il est inconnu ; httpx.HTTPError si l'appli de resultats est en panne.
+Answer = Callable[[str], str | None]
 
 
 def parse_date(value: str | None) -> date | None:
@@ -180,11 +180,14 @@ class AddEventHandler(AbstractRequestHandler):
 
 
 class QuestionHandler(AbstractRequestHandler):
-    """Questions sur un nom (slot "joueur" ou "equipe") lues dans une appli de resultats : une reponse par intent."""
+    """
+    Questions sur un nom (slot "joueur" ou "equipe"). Les phrases etant les memes pour le tennis et le foot, Alexa
+    peut se tromper d'intent : chaque intent a la reponse du sport attendu, puis celle de l'autre sport, demandee
+    seulement si le premier ne connait pas le nom.
+    """
 
-    def __init__(self, slot: str, sport: str, example: str, answers: dict[str, Answer]):
+    def __init__(self, slot: str, example: str, answers: dict[str, list[tuple[str, Answer]]]):
         self._slot = slot
-        self._sport = sport
         self._example = example
         self._answers = answers
 
@@ -195,12 +198,22 @@ class QuestionHandler(AbstractRequestHandler):
         said = _slots(handler_input).get(self._slot, "")
         if not said:
             return _ask(handler_input, "Je n'ai pas compris le nom.", self._example)
-        try:
-            text = self._answers[handler_input.request_envelope.request.intent.name](said)
-        except httpx.HTTPError as e:
-            log.warning("Alexa : resultats de %s indisponibles (%s : %s)", self._sport, type(e).__name__, e)
-            text = f"Les résultats de {self._sport} ne répondent pas pour le moment. Réessayez plus tard."
-        return _say(handler_input, text)
+        down = []
+        for sport, answer in self._answers[handler_input.request_envelope.request.intent.name]:
+            try:
+                text = answer(said)
+            except httpx.HTTPError as e:
+                log.warning("Alexa : resultats de %s indisponibles (%s : %s)", sport, type(e).__name__, e)
+                down.append(sport)
+                continue
+            if text:
+                return _say(handler_input, text)
+        if down:  # le nom est peut-etre connu du sport qui n'a pas repondu
+            sports = " et de ".join(down)
+            return _say(
+                handler_input, f"Les résultats de {sports} ne répondent pas pour le moment. Réessayez plus tard."
+            )
+        return _say(handler_input, f"{said} ne fait pas partie des joueurs ni des équipes que je suis.")
 
 
 class HelpHandler(AbstractRequestHandler):

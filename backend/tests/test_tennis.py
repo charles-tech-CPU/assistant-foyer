@@ -119,7 +119,7 @@ def test_joueur_ambigu_ou_favori(api):
         tennis.last_match, "Cerundolo"
     )
     assert "Stefanos Tsitsipas" in ask(tennis.last_match, "Tsitsipas")  # le favori
-    assert ask(tennis.next_match, "Zidane") == "Zidane ne fait pas partie des joueurs que je suis."
+    assert ask(tennis.next_match, "Zidane") is None
 
 
 def entry(p: dict | None, seed=None, kind=None) -> dict:

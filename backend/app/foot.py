@@ -1,6 +1,7 @@
 """
 Questions vocales sur une equipe de foot : dernier match joue et prochain match, toutes competitions confondues, lus
-dans foot-results. Chaque fonction renvoie la phrase a dire ; httpx.HTTPError si foot-results ne repond pas.
+dans foot-results. Chaque fonction renvoie la phrase a dire, ou None si l'equipe est inconnue ; httpx.HTTPError si
+foot-results ne repond pas.
 """
 
 import re
@@ -122,11 +123,11 @@ def _when(m: dict) -> tuple[str, str, int]:
 Reply = Callable[[str, set[int], list[dict]], str]
 
 
-def _about_team(client: httpx.Client, base_url: str, said: str, answer: Reply) -> str:
-    """Retrouve l'equipe puis repond avec son nom, ses fiches et ses matchs ; sinon dit pourquoi."""
+def _about_team(client: httpx.Client, base_url: str, said: str, answer: Reply) -> str | None:
+    """Retrouve l'equipe puis repond avec son nom, ses fiches et ses matchs ; None si elle est inconnue."""
     found, ambiguous = find_club(said, get_json(client, f"{base_url}/api/teams"))
     if not found:
-        return f"{said} ne fait pas partie des équipes que je suis."
+        return None
     if ambiguous:
         names = " ou ".join(team_name(t["name"]) for t in found[:4])
         return f"Il y a plusieurs équipes de ce nom, par exemple {names}. Redemandez avec le nom complet."
@@ -136,7 +137,7 @@ def _about_team(client: httpx.Client, base_url: str, said: str, answer: Reply) -
     return answer(team_name(found[0]["name"]), {t["id"] for t in found}, list(matches.values()))
 
 
-def last_match(client: httpx.Client, base_url: str, today: date, said: str) -> str:
+def last_match(client: httpx.Client, base_url: str, today: date, said: str) -> str | None:
     def answer(name: str, ids: set[int], matches: list[dict]) -> str:
         # Sans date (vieux tours de qualification) : range avant tous les autres.
         played = [m for m in matches if m.get("score1") is not None and m.get("score2") is not None]
@@ -149,7 +150,7 @@ def last_match(client: httpx.Client, base_url: str, today: date, said: str) -> s
     return _about_team(client, base_url, said, answer)
 
 
-def next_match(client: httpx.Client, base_url: str, today: date, said: str) -> str:
+def next_match(client: httpx.Client, base_url: str, today: date, said: str) -> str | None:
     def answer(name: str, ids: set[int], matches: list[dict]) -> str:
         coming = [m for m in matches if m.get("status") == "SCHEDULED" and m.get("score1") is None]
         dated = [m for m in coming if m.get("date") and m["date"] >= today.isoformat()]

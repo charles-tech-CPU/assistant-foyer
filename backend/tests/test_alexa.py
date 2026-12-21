@@ -190,31 +190,54 @@ def test_calendrier_en_panne(signed, mock_http):
     assert "Le calendrier ne répond pas" in speech(signed(event()).json()["response"])
 
 
-def test_question_tennis(ask, mock_http):
-    mock_http.get(f"{TENNIS}/api/players").respond(json=[{"id": 1, "lastName": "SINNER", "firstName": "JANNIK"}])
-    mock_http.get(f"{TENNIS}/api/players/1/profile").respond(json={"player": {"id": 1}, "tournaments": []})
-    for intent, expected in (
-        ("DernierMatchJoueurIntent", "aucun match joué enregistré pour Jannik Sinner"),
-        ("ProchainMatchJoueurIntent", "Je ne connais pas encore le prochain match de Jannik Sinner"),
-    ):
-        assert expected in speech(ask(intent, joueur="sinner"))
-    assert "Zidane &amp; co ne fait pas partie" in speech(ask("DernierMatchJoueurIntent", joueur="Zidane & co"))
-    response = ask("DernierMatchJoueurIntent", joueur=None)
+INTENTS = {
+    "joueur": ("DernierMatchJoueurIntent", "ProchainMatchJoueurIntent"),
+    "equipe": ("DernierMatchEquipeIntent", "ProchainMatchEquipeIntent"),
+}
+
+
+@pytest.fixture
+def results(mock_http):
+    """tennis-results suit Jannik Sinner et foot-results suit Lyon, sans aucun match."""
+    players = [{"id": 1, "lastName": "SINNER", "firstName": "JANNIK"}]
+    profile = {"player": {"id": 1}, "tournaments": []}
+    teams = [{"id": 1, "name": "LYON", "country": "France"}]
+    mock_http.get(f"{TENNIS}/api/players/1/profile").respond(json=profile)
+    mock_http.get(f"{FOOT}/api/matches").respond(json=[])
+    return {
+        "tennis": mock_http.get(f"{TENNIS}/api/players").respond(json=players),
+        "foot": mock_http.get(f"{FOOT}/api/teams").respond(json=teams),
+    }
+
+
+@pytest.mark.parametrize("slot", ["joueur", "equipe"])
+def test_question_tennis_ou_foot(ask, results, slot):
+    """Le nom est trouve quel que soit le sport de l'intent choisi par Alexa, avec la bonne question."""
+    last, coming = INTENTS[slot]
+    assert "aucun match joué enregistré pour Jannik Sinner" in speech(ask(last, **{slot: "sinner"}))
+    assert "Je ne connais pas encore le prochain match de Jannik Sinner" in speech(ask(coming, **{slot: "sinner"}))
+    assert "aucun match joué enregistré pour Lyon" in speech(ask(last, **{slot: "l'OL"}))
+    assert "Je ne connais pas encore de prochain match pour Lyon" in speech(ask(coming, **{slot: "l'OL"}))
+    unknown = speech(ask(last, **{slot: "Zidane & co"}))
+    assert "Zidane &amp; co ne fait pas partie des joueurs ni des équipes que je suis." in unknown
+    response = ask(last, **{slot: None})
     assert "Je n'ai pas compris le nom" in speech(response)
     assert response["shouldEndSession"] is False
-    mock_http.get(f"{TENNIS}/api/players").respond(503)
-    assert "ne répondent pas" in speech(ask("ProchainMatchJoueurIntent", joueur="sinner"))
 
 
-def test_question_foot(ask, mock_http):
-    mock_http.get(f"{FOOT}/api/teams").respond(json=[{"id": 1, "name": "LYON", "country": "France"}])
-    mock_http.get(f"{FOOT}/api/matches").respond(json=[])
-    for intent in ("DernierMatchEquipeIntent", "ProchainMatchEquipeIntent"):
-        assert "pour Lyon." in speech(ask(intent, equipe="l'OL"))
-        assert "Poudlard ne fait pas partie" in speech(ask(intent, equipe="Poudlard"))
-        assert ask(intent, equipe=None)["shouldEndSession"] is False
-    mock_http.get(f"{FOOT}/api/teams").respond(503)
-    assert "Les résultats de foot ne répondent pas" in speech(ask("DernierMatchEquipeIntent", equipe="Lyon"))
+@pytest.mark.parametrize(("slot", "said", "other"), [("joueur", "Sinner", "foot"), ("equipe", "Lyon", "tennis")])
+def test_autre_sport_seulement_si_nom_inconnu(ask, results, slot, said, other):
+    ask(INTENTS[slot][0], **{slot: said})
+    assert not results[other].called
+
+
+def test_appli_de_resultats_en_panne(ask, results):
+    last = INTENTS["joueur"][0]
+    results["foot"].respond(503)
+    assert "Jannik Sinner" in speech(ask(last, joueur="sinner"))
+    assert "Les résultats de foot ne répondent pas" in speech(ask(last, joueur="Lyon"))  # et non "je ne le suis pas"
+    results["tennis"].respond(503)
+    assert "Les résultats de tennis et de foot ne répondent pas" in speech(ask(last, joueur="Lyon"))
 
 
 def test_intents_standards(ask):

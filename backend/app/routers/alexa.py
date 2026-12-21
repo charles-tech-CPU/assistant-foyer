@@ -58,17 +58,21 @@ def receive(
             return False
         return True
 
-    tennis_answers = {
-        "DernierMatchJoueurIntent": partial(tennis.last_match, client, settings.tennis_url),
-        "ProchainMatchJoueurIntent": partial(tennis.next_match, client, settings.tennis_url),
+    tennis_last = ("tennis", partial(tennis.last_match, client, settings.tennis_url))
+    tennis_next = ("tennis", partial(tennis.next_match, client, settings.tennis_url))
+    foot_last = ("foot", partial(foot.last_match, client, settings.football_url, now.date()))
+    foot_next = ("foot", partial(foot.next_match, client, settings.football_url, now.date()))
+    player_answers = {
+        "DernierMatchJoueurIntent": [tennis_last, foot_last],
+        "ProchainMatchJoueurIntent": [tennis_next, foot_next],
     }
-    foot_answers = {
-        "DernierMatchEquipeIntent": partial(foot.last_match, client, settings.football_url, now.date()),
-        "ProchainMatchEquipeIntent": partial(foot.next_match, client, settings.football_url, now.date()),
+    team_answers = {
+        "DernierMatchEquipeIntent": [foot_last, tennis_last],
+        "ProchainMatchEquipeIntent": [foot_next, tennis_next],
     }
     questions = [
-        alexa.QuestionHandler("joueur", "tennis", alexa.TENNIS_EXAMPLE, tennis_answers),
-        alexa.QuestionHandler("equipe", "foot", alexa.FOOT_EXAMPLE, foot_answers),
+        alexa.QuestionHandler("joueur", alexa.TENNIS_EXAMPLE, player_answers),
+        alexa.QuestionHandler("equipe", alexa.FOOT_EXAMPLE, team_answers),
     ]
     handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, questions, now)
     try:

@@ -159,4 +159,4 @@ def test_prochain_match_sans_date_ni_adversaire(ask):
 
 def test_equipe_ambigue_ou_inconnue(ask):
     assert "par exemple Manchester City ou Manchester United. Redemandez" in ask(foot.next_match, [], "Manchester")
-    assert ask(foot.last_match, [], "Poudlard") == "Poudlard ne fait pas partie des équipes que je suis."
+    assert ask(foot.last_match, [], "Poudlard") is None
