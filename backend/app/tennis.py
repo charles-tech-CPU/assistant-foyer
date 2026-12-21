@@ -8,7 +8,8 @@ from collections.abc import Callable
 
 import httpx
 
-from app.textmatch import distance, normalize
+from app.sources import get_json
+from app.textmatch import heard, nice, normalize
 
 SURFACES = {"HARD": "dur", "CLAY": "terre battue", "GRASS": "gazon", "CARPET": "moquette"}
 CATEGORIES = {"GRAND_SLAM": "Grand Chelem", "MASTERS_1000": "Masters 1000", "NEXT_GEN": "Next Gen Finals"}
@@ -30,35 +31,15 @@ ENTRY_TYPES = {
 }
 TO_PLAY = {"PENDING", "SCHEDULED"}
 
-# Ecritures differentes d'un meme son : "Djokovitch" et "Djokovic", "Roublev" et "Rublev", "Alcarasse" et "Alcaraz".
-_SOUNDS = [
-    ("tch", "c"), ("ph", "f"), ("h", ""), ("ou", "u"), ("oo", "u"), ("ck", "k"), ("c", "k"), ("q", "k"),
-    ("x", "ks"), ("z", "s"), ("w", "v"), ("v", "f"), ("y", "i"),
-]  # fmt: skip
-
-
-def _get(client: httpx.Client, url: str) -> list | dict:
-    response = client.get(url)
-    response.raise_for_status()
-    return response.json()
-
-
-def _sound(text: str) -> str:
-    text = normalize(text).replace(" ", "")
-    for written, heard in _SOUNDS:
-        text = text.replace(written, heard)
-    return re.sub(r"(.)\1+", r"\1", text).rstrip("e")
-
 
 def find_players(name: str, players: list[dict]) -> list[dict]:
     """
     Les joueurs que designe le nom entendu, du critere le plus sur au plus tolerant : nom complet, nom de famille,
-    une partie du nom ("Minaur"), meme prononciation, puis une petite difference (noms d'au moins 7 lettres :
-    "Nadal" ne doit pas devenir "Nagal"). Vide si aucun, plusieurs si le nom est ambigu.
+    une partie du nom ("Minaur"), puis la prononciation. Vide si aucun, plusieurs si le nom est ambigu.
     """
     said = normalize(name)
-    words, sound = set(said.split()), _sound(name)
-    if not sound:
+    words = set(said.split())
+    if not words:
         return []
 
     def last(p: dict) -> str:
@@ -67,38 +48,28 @@ def find_players(name: str, players: list[dict]) -> list[dict]:
     def full(p: dict) -> str:
         return f"{normalize(p.get('firstName') or '')} {last(p)}".strip()
 
-    def sounds(p: dict) -> set[str]:
-        return {_sound(last(p)), _sound(full(p)), _sound(f"{last(p)} {p.get('firstName') or ''}")}
+    def names(p: dict) -> list[str]:
+        return [last(p), full(p), f"{last(p)} {p.get('firstName') or ''}"]
 
     checks: list[Callable[[dict], bool]] = [
         lambda p: words == set(full(p).split()),
         lambda p: said == last(p),
         lambda p: words <= set(full(p).split()) and bool(words & set(last(p).split())),
-        lambda p: sound in sounds(p),
     ]
     for check in checks:
         found = [p for p in players if check(p)]
         if found:
             return found
-    if len(sound) < 7:
-        return []
-    gaps = [(min(distance(sound, s) for s in sounds(p)), p) for p in players]
-    best = min((gap for gap, _ in gaps), default=99)
-    return [p for gap, p in gaps if gap == best] if best <= len(sound) // 5 else []
-
-
-def _nice(text: str) -> str:
-    """Noms en capitales dans tennis-results, qu'Alexa pourrait epeler : "O'CONNELL" -> "O'Connell"."""
-    return re.sub(r"(?<![\w'])([od]')?\w", lambda m: m[0].upper(), text.lower())
+    return heard(name, players, names)
 
 
 def player_name(p: dict) -> str:
-    return _nice(f"{p.get('firstName') or ''} {p['lastName']}".strip())
+    return nice(f"{p.get('firstName') or ''} {p['lastName']}".strip())
 
 
 def tournament_name(name: str) -> str:
     """'tournoi de Roland Garros', 'tournoi d'Acapulco', 'tournoi de l'US Open', 'tournoi de Lyon Challenger'."""
-    text = re.sub(r"\bCh\b", "Challenger", _nice(name)).replace("Us Open", "US Open")
+    text = re.sub(r"\bCh\b", "Challenger", nice(name)).replace("Us Open", "US Open")
     if text.endswith("Open"):
         return f"tournoi de l'{text}"
     return f"tournoi d'{text}" if text[0] in "AEIOU" else f"tournoi de {text}"
@@ -125,7 +96,7 @@ def _status(entry: dict) -> str:
 
 def _about_player(client: httpx.Client, base_url: str, said: str, answer: Callable[[str, dict], str]) -> str:
     """Retrouve le joueur puis repond avec son nom et sa fiche ; sinon dit pourquoi ce n'est pas possible."""
-    found = find_players(said, _get(client, f"{base_url}/api/players"))
+    found = find_players(said, get_json(client, f"{base_url}/api/players"))
     if len(found) > 1:
         found = [p for p in found if p.get("favorite")] or found
     if not found:
@@ -133,7 +104,7 @@ def _about_player(client: httpx.Client, base_url: str, said: str, answer: Callab
     if len(found) > 1:
         names = [player_name(p) for p in found[:4]]
         return f"Il y a plusieurs joueurs de ce nom, par exemple {' ou '.join(names)}. Redemandez avec le prénom."
-    profile = _get(client, f"{base_url}/api/players/{found[0]['id']}/profile")
+    profile = get_json(client, f"{base_url}/api/players/{found[0]['id']}/profile")
     return answer(player_name(found[0]), profile)
 
 
@@ -194,14 +165,14 @@ def next_match(client: httpx.Client, base_url: str, said: str) -> str:
         waiting = None
         # Du plus ancien au plus recent : le tournoi en cours passe avant ceux des semaines suivantes.
         for result in reversed([t for t in profile["tournaments"] if t["inProgress"]]):
-            t = _get(client, f"{base_url}/api/tournaments/{result['tournamentId']}")
+            t = get_json(client, f"{base_url}/api/tournaments/{result['tournamentId']}")
             if t["status"] == "COMPLETED":
                 continue
             tournament = tournament_name(t["name"])
             for draw_id in (t["id"], t.get("qualifyingTournamentId")):
                 if draw_id is None:
                     continue
-                coming = _to_play(_get(client, f"{base_url}/api/tournaments/{draw_id}/matches"), player_id)
+                coming = _to_play(get_json(client, f"{base_url}/api/tournaments/{draw_id}/matches"), player_id)
                 if coming:
                     return _describe_next(name, tournament, coming)
             waiting = waiting or tournament

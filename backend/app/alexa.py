@@ -73,15 +73,16 @@ VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
 
 EXAMPLE = "ajoute dentiste vendredi à 14 heures"
 TENNIS_EXAMPLE = "quel est le prochain match de Sinner"
+FOOT_EXAMPLE = "quel a été le dernier match de Lyon"
 HELP = (
-    "Je peux ajouter un évènement au calendrier, ou donner le dernier ou le prochain match d'un joueur de tennis. "
-    f"Dites par exemple : {EXAMPLE}, ou : {TENNIS_EXAMPLE}."
+    "Je peux ajouter un évènement au calendrier, ou donner le dernier ou le prochain match d'un joueur de tennis "
+    f"ou d'une équipe de foot. Dites par exemple : {EXAMPLE}, ou : {TENNIS_EXAMPLE}."
 )
 
 # Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
 AddEvent = Callable[[str, date, time | None, bool], bool]
-# Phrase a dire pour le nom de joueur entendu ; httpx.HTTPError si tennis-results ne repond pas.
-PlayerAnswer = Callable[[str], str]
+# Phrase a dire pour le nom entendu (joueur, equipe) ; httpx.HTTPError si l'appli de resultats ne repond pas.
+Answer = Callable[[str], str]
 
 
 def parse_date(value: str | None) -> date | None:
@@ -178,24 +179,27 @@ class AddEventHandler(AbstractRequestHandler):
         return _say(handler_input, f"J'ai ajouté {title} {when}.")
 
 
-class PlayerHandler(AbstractRequestHandler):
-    """Question sur un joueur de tennis (slot "joueur") : l'intent choisit la reponse."""
+class QuestionHandler(AbstractRequestHandler):
+    """Questions sur un nom (slot "joueur" ou "equipe") lues dans une appli de resultats : une reponse par intent."""
 
-    def __init__(self, answers: dict[str, PlayerAnswer]):
+    def __init__(self, slot: str, sport: str, example: str, answers: dict[str, Answer]):
+        self._slot = slot
+        self._sport = sport
+        self._example = example
         self._answers = answers
 
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return any(is_intent_name(name)(handler_input) for name in self._answers)
 
     def handle(self, handler_input: HandlerInput) -> Response:
-        said = _slots(handler_input).get("joueur", "")
+        said = _slots(handler_input).get(self._slot, "")
         if not said:
-            return _ask(handler_input, "Je n'ai pas compris le nom du joueur.", TENNIS_EXAMPLE)
+            return _ask(handler_input, "Je n'ai pas compris le nom.", self._example)
         try:
             text = self._answers[handler_input.request_envelope.request.intent.name](said)
         except httpx.HTTPError as e:
-            log.warning("Alexa : tennis-results indisponible (%s : %s)", type(e).__name__, e)
-            text = "Les résultats de tennis ne répondent pas pour le moment. Réessayez plus tard."
+            log.warning("Alexa : resultats de %s indisponibles (%s : %s)", self._sport, type(e).__name__, e)
+            text = f"Les résultats de {self._sport} ne répondent pas pour le moment. Réessayez plus tard."
         return _say(handler_input, text)
 
 
@@ -244,14 +248,14 @@ def build_handler(
     skill_id: str,
     signature: AbstractVerifier,
     add_event: AddEvent,
-    player_answers: dict[str, PlayerAnswer],
+    questions: list[QuestionHandler],
     now: datetime,
 ) -> WebserviceSkillHandler:
     builder = SkillBuilder()
     builder.skill_id = skill_id
     handlers = (
         AddEventHandler(add_event, now.date()),
-        PlayerHandler(player_answers),
+        *questions,
         HelpHandler(),
         StopHandler(),
         SessionEndedHandler(),

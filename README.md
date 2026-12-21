@@ -47,6 +47,11 @@ Deux autres intents interrogent tennis-results (`app/tennis.py`), avec un slot `
 reconnu sans accents ni majuscules, au son (« Djokovitch ») et avec une petite faute ; plusieurs joueurs du même nom :
 le favori, sinon Alexa demande le prénom. Les rencontres par équipes (Coupe Davis, United Cup) ne sont pas lues.
 
+De même pour foot-results (`app/foot.py`), avec un slot `equipe` (`AMAZON.SearchQuery`) : `DernierMatchEquipeIntent`
+(adversaire, domicile ou extérieur, date, compétition, journée ou tour, résultat) et `ProchainMatchEquipeIntent`
+(adversaire, domicile ou extérieur, date et heure si elles sont connues, compétition), clubs et sélections. Surnoms et
+sigles (« l'OM », « le Barça ») : `ALIASES` dans `app/sources/teams.py` ; « Paris » désigne le PSG.
+
 Le SDK officiel d'Amazon (`ask-sdk-webservice-support`) vérifie signature, certificat et horodatage, et le skill doit
 être `ALEXA_SKILL_ID` ; toute autre requête reçoit une erreur 400.
 

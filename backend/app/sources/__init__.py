@@ -2,6 +2,8 @@
 
 from dataclasses import asdict, dataclass, field
 
+import httpx
+
 
 @dataclass
 class Section:
@@ -27,6 +29,13 @@ def hhmm(value: str | None) -> str:
         return ""
     hours, minutes = value[:5].split(":")
     return f"{int(hours)}h{minutes}"
+
+
+def get_json(client: httpx.Client, url: str, **params) -> list | dict:
+    """GET dont une reponse en erreur leve httpx.HTTPError."""
+    response = client.get(url, params=params)
+    response.raise_for_status()
+    return response.json()
 
 
 MONTHS = [

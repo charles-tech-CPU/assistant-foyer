@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from app import alexa
 from app.dictation import default_end
 from app.routers.alexa import get_signature_verifier
-from tests.conftest import CAL, TENNIS
+from tests.conftest import CAL, FOOT, TENNIS
 
 CERT_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert-test.pem"
 
@@ -200,10 +200,21 @@ def test_question_tennis(ask, mock_http):
         assert expected in speech(ask(intent, joueur="sinner"))
     assert "Zidane &amp; co ne fait pas partie" in speech(ask("DernierMatchJoueurIntent", joueur="Zidane & co"))
     response = ask("DernierMatchJoueurIntent", joueur=None)
-    assert "Je n'ai pas compris le nom du joueur" in speech(response)
+    assert "Je n'ai pas compris le nom" in speech(response)
     assert response["shouldEndSession"] is False
     mock_http.get(f"{TENNIS}/api/players").respond(503)
     assert "ne répondent pas" in speech(ask("ProchainMatchJoueurIntent", joueur="sinner"))
+
+
+def test_question_foot(ask, mock_http):
+    mock_http.get(f"{FOOT}/api/teams").respond(json=[{"id": 1, "name": "LYON", "country": "France"}])
+    mock_http.get(f"{FOOT}/api/matches").respond(json=[])
+    for intent in ("DernierMatchEquipeIntent", "ProchainMatchEquipeIntent"):
+        assert "pour Lyon." in speech(ask(intent, equipe="l'OL"))
+        assert "Poudlard ne fait pas partie" in speech(ask(intent, equipe="Poudlard"))
+        assert ask(intent, equipe=None)["shouldEndSession"] is False
+    mock_http.get(f"{FOOT}/api/teams").respond(503)
+    assert "Les résultats de foot ne répondent pas" in speech(ask("DernierMatchEquipeIntent", equipe="Lyon"))
 
 
 def test_intents_standards(ask):
