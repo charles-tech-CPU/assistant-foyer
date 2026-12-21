@@ -1,6 +1,7 @@
 """
 Skill Alexa "assistant maison" : evenements, depenses et resultats sportifs a la voix. Le SDK officiel d'Amazon
-verifie la requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille vers les reponses ci-dessous.
+verifie la requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille vers les
+reponses ci-dessous.
 """
 
 import logging
@@ -79,7 +80,8 @@ FOOT_EXAMPLE = "quel a été le dernier match de Lyon"
 EXPENSE_EXAMPLE = "enregistre une dépense de 20 euros pour loisirs sur Amazon"
 HELP = (
     "Je peux ajouter un évènement au calendrier, enregistrer une dépense, ou donner le dernier ou le prochain "
-    f"match d'un joueur de tennis ou d'une équipe de foot. Dites par exemple : {EXAMPLE}, ou : {EXPENSE_EXAMPLE}, ou : {TENNIS_EXAMPLE}."
+    f"match d'un joueur de tennis ou d'une équipe de foot. Dites par exemple : {EXAMPLE}, "
+    f"ou : {EXPENSE_EXAMPLE}, ou : {TENNIS_EXAMPLE}."
 )
 
 # Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
