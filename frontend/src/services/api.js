@@ -67,6 +67,8 @@ export default {
 
   // Quiz Pokemon (Pokedex local, parties cote serveur : la reponse n'arrive qu'en fin de partie)
   getPokedexStatus: () => client.get('/pokemon/status').then(data),
+  // { detailed : niveaux importes ou non, pokemon : une ligne par Pokemon }
+  getPokedexTable: () => client.get('/pokemon/pokedex').then(data),
   getPokemonModes: () => client.get('/pokemon/modes').then(data),
   // Classement par points de tout le foyer (mode null = tous les modes)
   getPokemonLeaderboard: mode => client.get('/pokemon/leaderboard', { params: { mode } }).then(data),

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.deps import get_now
 from app.models import QuizRound
-from app.pokemon import quiz
+from app.pokemon import pokedex, quiz
 from app.pokemon.grid import CELLS
 
 router = APIRouter(prefix="/api/pokemon", tags=["quiz pokemon"])
@@ -52,6 +52,12 @@ def _round(session: Session, round_id: int) -> QuizRound:
 def pokedex_status(session: SessionDep) -> dict:
     """Pokemon importes, generations disponibles, types (pour les menus)."""
     return quiz.status(session)
+
+
+@router.get("/pokedex")
+def pokedex_table(session: SessionDep) -> dict:
+    """Le tableau de tous les Pokemon : stade, evolutions, statistiques, statut."""
+    return pokedex.table(session)
 
 
 @router.get("/modes")

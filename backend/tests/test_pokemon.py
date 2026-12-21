@@ -5,6 +5,7 @@ import pytest
 
 from app.models import Pokemon
 from app.pokemon import importer, quiz
+from app.pokemon import pokedex as dex_table
 from tests.conftest import NOW
 
 ME, WIFE = 1, 2
@@ -470,6 +471,27 @@ def test_methodes_d_evolution():
     assert methods([evolution("use-item", item="black-augurite")]) == methods([]) == ""
 
 
+def test_details_d_evolution():
+    def details(*ways):
+        return importer.evolution_details(list(ways), lambda item: f"<{item}>")
+
+    held = {"name": "metal-coat"}
+    alola = evolution("use-item", item="ice-stone", form="sandslash-alola")
+    place = evolution("level-up", location={"name": "eterna-forest"})
+    assert details() == ""
+    assert details(evolution("level-up", min_level=22), alola) == "Niveau 22"
+    trade = evolution("trade", held_item=held)
+    assert details(trade, evolution("use-item", item="metal-coat")) == "Échange en tenant <metal-coat>"
+    assert details(place, place, evolution("use-item", item="leaf-stone")) == "<leaf-stone>"
+    assert details(place) == "Gain de niveau dans un lieu précis"
+    assert details(evolution("level-up", min_happiness=160, time_of_day="day")) == "Bonheur (jour)"
+    assert details(evolution("level-up", known_move={"name": "x"})) == "Gain de niveau avec une capacité précise"
+    assert details(evolution("level-up", held_item=held, time_of_day="night")) == (
+        "Gain de niveau en tenant <metal-coat> (nuit)"
+    )
+    assert details(evolution("spin")) == "Condition spéciale"
+
+
 def test_import_pokeapi(session, mock_http):
     mock_http.get(f"{API}/pokemon-species", params={"limit": "100000"}).respond(
         json={"results": [{"url": f"{API}/pokemon-species/26/"}, {"url": f"{API}/pokemon-species/25/"}]}
@@ -491,6 +513,8 @@ def test_import_pokeapi(session, mock_http):
             }
         }
     )
+    names = [{"language": {"name": "fr"}, "name": "Pierre Foudre"}]
+    mock_http.get(f"{API}/item/thunder-stone").respond(json={"names": names})
     mock_http.get(f"{API}/pokemon/25").respond(json=pokemon_data(25, ["electric"]))
     # Une erreur passagere est retentee.
     responses = iter([httpx.Response(500), httpx.Response(200, json=pokemon_data(26, ["electric", "fairy"]))])
@@ -505,6 +529,7 @@ def test_import_pokeapi(session, mock_http):
     assert (raichu.evolves_from, raichu.chain_id, raichu.image_url) == (25, 10, "art26.png")
     assert session.get(Pokemon, 25).type2 is None
     assert (session.get(Pokemon, 25).evolution_methods, raichu.evolution_methods) == ("", "stone")
+    assert (session.get(Pokemon, 25).evolution_details, raichu.evolution_details) == ("", "Pierre Foudre")
     assert chain.call_count == 1  # une famille n'est lue qu'une fois
 
     with httpx.Client() as client:  # relancer met a jour sans doublon, --max limite
@@ -599,3 +624,48 @@ def test_import_des_evolutions_seules(settings, monkeypatch, tmp_path, mock_http
     monkeypatch.setattr(importer, "get_settings", lambda: settings)
     importer.main(["--evolutions"])
     assert "0 familles d'evolution lues." in capsys.readouterr().out
+
+
+# ----- Pokedex -----
+
+
+def table(client):
+    data = client.get("/api/pokemon/pokedex").json()
+    return data, {p["name"]: p for p in data["pokemon"]}
+
+
+def test_pokedex(client, session, pokedex):
+    data, rows = table(client)
+    assert data["detailed"] is False
+    assert [p["id"] for p in data["pokemon"]] == sorted(row[0] for row in POKEDEX)
+    assert rows["Herbizarre"]["evolution1"] == "Pas encore importé"
+
+    details = {2: ("level", "Niveau 16"), 3: ("level", "Niveau 32"), 134: ("stone", "Pierre Eau"), 135: ("stone", None)}
+    for dex, (methods, text) in details.items():
+        session.get(Pokemon, dex).evolution_methods = methods
+        session.get(Pokemon, dex).evolution_details = text
+    session.get(Pokemon, 5).evolution_methods = ""
+    session.commit()
+    data, rows = table(client)
+    assert data["detailed"] is True
+    # Toute la famille montre les deux evolutions ; le stade suit la chaine.
+    family = [rows[n] for n in ("Bulbizarre", "Herbizarre", "Florizarre")]
+    assert [p["stage"] for p in family] == ["Base", "2e stade", "3e stade"]
+    assert {(p["evolution1"], p["evolution2"]) for p in family} == {("Niveau 16", "Niveau 32")}
+    # Plusieurs evolutions possibles : toutes pour Evoli, la sienne pour Aquali.
+    assert rows["Évoli"]["evolution1"] == "Aquali : Pierre Eau ; Voltali : Pierre d'évolution"
+    assert (rows["Aquali"]["evolution1"], rows["Aquali"]["evolution2"]) == ("Pierre Eau", "")
+    assert rows["Reptincel"]["evolution1"] == "Autre condition"
+    assert (rows["M. Mime"]["stage"], rows["M. Mime"]["evolution1"]) == ("Base", "")
+
+    bulbi = rows["Bulbizarre"]
+    assert (bulbi["type1"], bulbi["type2"]) == ({"value": "grass", "label": "Plante"}, "Poison")
+    assert (bulbi["hp"], bulbi["average"], bulbi["height"], bulbi["weight"]) == (45, 49.0, 1.0, 10.0)
+
+
+def test_statuts():
+    known = {1: "Starter", 494: "Fabuleux", 495: "Starter", 150: "Légendaire", 151: "Fabuleux", 25: "Pikachu-like"}
+    known |= {149: "Pseudo-légendaire", 172: "Bébé", 793: "Ultra-Chimère", 984: "Paradoxe", 142: "Fossile", 19: ""}
+    assert {dex: dex_table.status_of(dex) for dex in known} == known
+    counted = sum(len(ids) for ids in dex_table.STATUSES.values())
+    assert counted == len(frozenset().union(*dex_table.STATUSES.values()))  # un seul statut par Pokemon

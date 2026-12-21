@@ -1,14 +1,27 @@
 <template>
   <div class="page-head">
-    <h2>Quiz Pokémon</h2>
-    <PersonPicker />
+    <h2>Pokémon</h2>
+    <PersonPicker v-if="tab === 'quiz'" />
   </div>
-  <p v-if="error" class="error">{{ error }}</p>
+  <div class="tabs" role="tablist" aria-label="Parties de la section">
+    <button
+      v-for="t in TABS"
+      :key="t.key"
+      type="button"
+      role="tab"
+      :class="{ active: tab === t.key }"
+      :aria-selected="tab === t.key"
+      @click="tab = t.key"
+    >{{ t.label }}</button>
+  </div>
+  <p v-if="error && tab === 'quiz'" class="error">{{ error }}</p>
 
   <p v-if="pokedex && !pokedex.count" class="card muted">
     Le Pokédex n'est pas encore importé. Sur le serveur :
     <code>docker exec assistant-foyer-backend python -m app.pokemon.importer</code> (quelques minutes, une seule fois).
   </p>
+
+  <PokedexTable v-else-if="tab === 'pokedex'" />
 
   <template v-else-if="pokedex && personId">
     <QuizRound
@@ -76,10 +89,16 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import PersonPicker from '../components/PersonPicker.vue'
+import PokedexTable from '../components/PokedexTable.vue'
 import QuizRound from '../components/QuizRound.vue'
 import { loadPersons, personId, persons } from '../media'
 import api, { errorMessage } from '../services/api'
 
+const TABS = [
+  { key: 'quiz', label: '🎮 Quiz' },
+  { key: 'pokedex', label: '📖 Pokédex' }
+]
+const tab = ref('quiz')
 const pokedex = ref(null)
 const modes = ref([])
 const scores = ref({})
@@ -175,6 +194,9 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.tabs button { background: #fff; color: var(--text); border: 2px solid var(--border); }
+.tabs button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); }
 .options {
   display: flex;
   flex-wrap: wrap;

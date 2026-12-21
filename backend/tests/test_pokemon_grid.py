@@ -203,8 +203,10 @@ def test_colonne_ajoutee_a_une_base_existante(tmp_path):
     engine = db.init_engine(url)
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE pokemon DROP COLUMN evolution_methods"))
+        conn.execute(text("ALTER TABLE pokemon DROP COLUMN evolution_details"))
     engine.dispose()
     db.init_engine(url).dispose()
     check = create_engine(url)
-    assert "evolution_methods" in {c["name"] for c in inspect(check).get_columns("pokemon")}
+    columns = {c["name"] for c in inspect(check).get_columns("pokemon")}
+    assert {"evolution_methods", "evolution_details"} <= columns
     check.dispose()

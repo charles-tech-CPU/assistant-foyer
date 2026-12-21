@@ -152,6 +152,11 @@ possible au moins 4 réponses par case. Une case vaut 5 points jusqu'à 5 répon
 2 jusqu'à 100, sinon 1. Les réponses possibles ne sont jamais affichées ; leur **nombre** l'est à la fin. Les méthodes
 d'évolution ne sont proposées qu'une fois importées (`--evolutions`).
 
+**Pokédex** (onglet à côté des quiz, `app/pokemon/pokedex.py`) : tableau de tous les Pokémon importés, trié en cliquant
+sur un en-tête, une couleur par type 1. « Évolution 1 » et « Évolution 2 » décrivent la lignée (base → 2e stade →
+3e stade). Le statut (starter, légendaire, fabuleux…) vient du numéro du Pokédex, sans import. Les niveaux et les pierres
+précises demandent un import `--evolutions` postérieur à l'ajout du tableau.
+
 **Classement** (sous les modes) : points de toutes les personnes du foyer, tous modes additionnés ou pour un mode ;
 à égalité de points, même rang (le meilleur record s'affiche d'abord). `GET /api/pokemon/leaderboard?mode=`.
 

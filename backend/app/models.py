@@ -149,6 +149,8 @@ class Pokemon(Base):
     chain_id: Mapped[int] = mapped_column(Integer, nullable=True)  # meme chaine = meme famille d'evolution
     # Comment on l'obtient depuis le Pokemon d'avant : "stone", "level,trade"... ; NULL = pas encore importe
     evolution_methods: Mapped[str] = mapped_column(String(60), nullable=True)
+    # La meme chose en clair, pour le Pokedex : "Niveau 16", "Pierre Eau" ; NULL = pas encore importe
+    evolution_details: Mapped[str] = mapped_column(String(200), nullable=True)
     imported_at: Mapped[datetime] = mapped_column(DateTime)
 
 

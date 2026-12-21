@@ -14,6 +14,7 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from functools import cache
 
 import httpx
 from sqlalchemy import select
@@ -98,13 +99,17 @@ def _is_regional(detail: dict) -> bool:
     return any(region in (form or {}).get("name", "") for form in forms for region in REGIONAL_FORMS)
 
 
+def _own_details(details: list[dict]) -> list[dict]:
+    """Celles d'une forme regionale ne comptent que s'il n'y en a pas d'autre (Berserkatt vient du Miaouss de Galar)."""
+    return [d for d in details if not _is_regional(d)] or details
+
+
 def evolution_methods(details: list[dict]) -> str:
     """
-    Methodes d'une evolution, separees par des virgules ('' si aucune n'est reconnue). Celles d'une forme regionale
-    ne comptent que s'il n'y en a pas d'autre (Berserkatt ne vient que du Miaouss de Galar).
+    Methodes d'une evolution, separees par des virgules ('' si aucune n'est reconnue).
     """
     methods = set()
-    for d in [d for d in details if not _is_regional(d)] or details:
+    for d in _own_details(details):
         trigger = (d.get("trigger") or {}).get("name")
         if trigger == "use-item" and (d.get("item") or {}).get("name", "").endswith("-stone"):
             methods.add("stone")
@@ -117,13 +122,52 @@ def evolution_methods(details: list[dict]) -> str:
     return ",".join(sorted(methods))
 
 
-def chain_methods(client: httpx.Client, chain_id: int) -> dict[int, str]:
-    """Numero du Pokemon -> methodes, pour toute une famille (le premier stade n'en a pas)."""
-    found: dict[int, str] = {}
+def _condition(d: dict, item_name: Callable[[str], str]) -> str:
+    """Une facon d'evoluer, en clair : 'Niveau 16', 'Pierre Eau', 'Échange avec Peau Métal', 'Bonheur (jour)'."""
+    trigger = (d.get("trigger") or {}).get("name")
+    held = f" en tenant {item_name(d['held_item']['name'])}" if d.get("held_item") else ""
+    if trigger == "use-item" and d.get("item"):
+        text = item_name(d["item"]["name"])
+    elif trigger == "trade":
+        text = f"Échange{held}"
+    elif trigger == "level-up":
+        if d.get("min_level"):
+            text = f"Niveau {d['min_level']}"
+        elif d.get("min_happiness") or d.get("min_affection"):
+            text = "Bonheur"
+        elif d.get("known_move"):
+            text = "Gain de niveau avec une capacité précise"
+        elif d.get("location"):
+            text = "Gain de niveau dans un lieu précis"
+        else:
+            text = "Gain de niveau"
+        text += held
+    else:
+        return "Condition spéciale"
+    moment = {"day": " (jour)", "night": " (nuit)", "dusk": " (crépuscule)"}.get(d.get("time_of_day") or "", "")
+    return text + moment
+
+
+def evolution_details(details: list[dict], item_name: Callable[[str], str]) -> str:
+    """
+    Toutes les facons d'evoluer, sans doublon. Un lieu precis (anciens jeux) seulement s'il n'y a rien d'autre, et un
+    objet a tenir pendant un echange n'est pas repete (Legendes Arceus l'utilise directement).
+    """
+    found = list(dict.fromkeys(_condition(d, item_name) for d in _own_details(details)))
+    found = [c for c in found if not any(other.endswith(f" en tenant {c}") for other in found)]
+    return " ou ".join([c for c in found if "lieu précis" not in c] or found)
+
+
+def chain_evolutions(
+    client: httpx.Client, chain_id: int, item_name: Callable[[str], str]
+) -> dict[int, tuple[str, str]]:
+    """Numero du Pokemon -> (methodes, detail en clair), pour toute une famille (vides pour le premier stade)."""
+    found: dict[int, tuple[str, str]] = {}
     nodes = [_get(client, f"/evolution-chain/{chain_id}")["chain"]]
     while nodes:
         node = nodes.pop()
-        found[_id_of(node["species"]["url"])] = evolution_methods(node.get("evolution_details") or [])
+        details = node.get("evolution_details") or []
+        found[_id_of(node["species"]["url"])] = (evolution_methods(details), evolution_details(details, item_name))
         nodes.extend(node.get("evolves_to") or [])
     return found
 
@@ -132,11 +176,17 @@ def import_evolutions(session: Session, client: httpx.Client) -> int:
     """Complete les methodes d'evolution des Pokemon deja en base ; renvoie le nombre de familles lues."""
     pokemons = {p.id: p for p in session.scalars(select(Pokemon)).all()}
     chains = sorted({p.chain_id for p in pokemons.values() if p.chain_id})
+
+    @cache
+    def item_name(item: str) -> str:
+        return _name(_get(client, f"/item/{item}"), "fr") or item
+
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        for methods in pool.map(lambda chain: chain_methods(client, chain), chains):
-            for dex, value in methods.items():
+        for family in pool.map(lambda chain: chain_evolutions(client, chain, item_name), chains):
+            for dex, (kinds, details) in family.items():
                 if dex in pokemons:
-                    pokemons[dex].evolution_methods = value
+                    pokemons[dex].evolution_methods = kinds
+                    pokemons[dex].evolution_details = details
     session.commit()
     return len(chains)
 
