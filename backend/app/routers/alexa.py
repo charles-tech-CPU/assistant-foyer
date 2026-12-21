@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import alexa, foot, tennis
+from app import alexa, budget, foot, tennis
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_http_client, get_now
@@ -58,6 +58,7 @@ def receive(
             return False
         return True
 
+    add_expense = partial(budget.add_expense, client, settings.budget_url, now.date())
     tennis_last = ("tennis", partial(tennis.last_match, client, settings.tennis_url))
     tennis_next = ("tennis", partial(tennis.next_match, client, settings.tennis_url))
     foot_last = ("foot", partial(foot.last_match, client, settings.football_url, now.date()))
@@ -74,7 +75,7 @@ def receive(
         alexa.QuestionHandler("joueur", alexa.TENNIS_EXAMPLE, player_answers),
         alexa.QuestionHandler("equipe", alexa.FOOT_EXAMPLE, team_answers),
     ]
-    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, questions, now)
+    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, add_expense, questions, now)
     try:
         return handler.verify_request_and_dispatch(dict(request.headers), body.decode("utf-8"))
     except Exception as e:

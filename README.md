@@ -41,6 +41,12 @@ dans calendrier-foyer, pour toute la famille (une heure), puis met à jour l'age
 Un titre contenant « anniversaire » est toujours en journée entière, répété tous les ans. Titre, jour ou heure
 incompris (« la semaine prochaine ») : Alexa demande de reformuler.
 
+`AjouterDepenseIntent` (`app/budget.py`) enregistre une dépense à la date du jour dans budget-foyer (`BUDGET_URL`) :
+slots `montant` (`AMAZON.NUMBER`, euros entiers), `categorie` et `source` (types personnalisés). La source devient le
+libellé de la ligne. La catégorie est cherchée parmi les dépenses de budget-foyer, y compris une partie du nom
+(« gaz », « loyer ») ou un synonyme saisi dans la console ; si elle est inconnue, rien n'est enregistré et Alexa cite
+celles qui existent.
+
 Deux autres intents interrogent tennis-results (`app/tennis.py`), avec un slot `joueur` (`AMAZON.SearchQuery`) :
 `DernierMatchJoueurIntent` (tour, tournoi, surface, catégorie, adversaire, score, vainqueur) et
 `ProchainMatchJoueurIntent` (adversaire et son statut dans le tableau, ou ce qui manque pour le connaître). Le nom est

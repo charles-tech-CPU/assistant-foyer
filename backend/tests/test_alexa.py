@@ -240,6 +240,96 @@ def test_appli_de_resultats_en_panne(ask, results):
     assert "Les résultats de tennis et de foot ne répondent pas" in speech(ask(last, joueur="Lyon"))
 
 
+# ----- Depenses (budget-foyer) -----
+
+BUDGET = "http://budget.test"
+
+
+@pytest.fixture
+def budget(mock_http, settings):
+    settings.budget_url = BUDGET
+    names = ["Alimentation", "Loisirs", "Electricite / Gaz", "Logement (credit/loyer)", "Eau", "Divers"]
+    categories = [{"id": i, "name": name, "type": "DEPENSE"} for i, name in enumerate(names, start=1)]
+    categories.append({"id": 9, "name": "Salaire", "type": "REVENU"})
+    return SimpleNamespace(
+        categories=mock_http.get(f"{BUDGET}/api/categories").respond(json=categories),
+        lines=mock_http.post(f"{BUDGET}/api/transactions").respond(json={"id": 1}),
+    )
+
+
+def expense(ask, **slots) -> dict:
+    return ask("AjouterDepenseIntent", **{"montant": "20", "categorie": "loisirs", "source": "amazon", **slots})
+
+
+def test_depense_enregistree(ask, budget, clock):
+    assert "J'ai ajouté une dépense de 20 euros pour Loisirs, sur Amazon." in speech(expense(ask))
+    today = clock["now"]
+    assert json.loads(budget.lines.calls.last.request.content) == {
+        "year": today.year,
+        "month": today.month,
+        "day": today.day,
+        "categoryId": 2,
+        "label": "Amazon",
+        "amount": "20",
+    }
+    assert "de 1 euro pour" in speech(expense(ask, montant="1"))
+
+
+@pytest.mark.parametrize(
+    ("said", "name"),
+    [
+        ("les loisirs", "Loisirs"),
+        ("l'eau", "Eau"),
+        ("alimentations", "Alimentation"),
+        ("gaz", "Electricite et Gaz"),
+        ("électricité", "Electricite et Gaz"),
+        ("loyer", "Logement"),
+        ("divers", "Divers"),
+    ],
+)
+def test_categorie_de_depense_reconnue(ask, budget, said, name):
+    assert f"pour {name}, sur Amazon" in speech(expense(ask, categorie=said))
+
+
+def test_categorie_par_synonyme_de_la_console(signed, budget):
+    payload = envelope("AjouterDepenseIntent", montant="20", categorie="cadeaux", source="Amazon")
+    values = [{"value": {"name": "Loisirs", "id": "1"}}]
+    authority = {"authority": "a", "status": {"code": "ER_SUCCESS_MATCH"}, "values": values}
+    payload["request"]["intent"]["slots"]["categorie"]["resolutions"] = {"resolutionsPerAuthority": [authority]}
+    assert "pour Loisirs, sur Amazon" in speech(signed(payload).json()["response"])
+
+
+@pytest.mark.parametrize("said", ["cadeaux", "salaire"])
+def test_categorie_inconnue_rien_d_enregistre(ask, budget, said):
+    response = expense(ask, categorie=said)
+    assert f"Je ne connais pas la catégorie {said}. Il y a : Alimentation, Loisirs," in speech(response)
+    assert response["shouldEndSession"] is False
+    assert not budget.lines.called
+
+
+@pytest.mark.parametrize(
+    ("slots", "missing"),
+    [
+        ({"montant": "?"}, "le montant"),
+        ({"montant": "0"}, "le montant"),
+        ({"categorie": None}, "la catégorie"),
+        ({"source": None}, "où la dépense a été faite"),
+    ],
+)
+def test_depense_a_reformuler(ask, budget, slots, missing):
+    response = expense(ask, **slots)
+    assert f"Je n'ai pas compris {missing}" in speech(response)
+    assert response["shouldEndSession"] is False
+    assert not budget.lines.called
+
+
+def test_budget_en_panne(ask, budget):
+    budget.lines.mock(side_effect=httpx.ReadTimeout("trop long"))
+    assert "Vérifiez si elle y est avant de recommencer" in speech(expense(ask))
+    budget.categories.respond(503)
+    assert "je n'ai pas enregistré la dépense" in speech(expense(ask))
+
+
 def test_intents_standards(ask):
     for request in ({"intent": "AMAZON.HelpIntent"}, {"request_type": "LaunchRequest"}):
         assert "Je peux ajouter un évènement" in speech(ask(**request))

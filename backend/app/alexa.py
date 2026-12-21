@@ -1,6 +1,6 @@
 """
-Skill Alexa "assistant maison" : ajout d'un evenement au calendrier a la voix. Le SDK officiel d'Amazon verifie la
-requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille vers les reponses ci-dessous.
+Skill Alexa "assistant maison" : evenements, depenses et resultats sportifs a la voix. Le SDK officiel d'Amazon
+verifie la requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille vers les reponses ci-dessous.
 """
 
 import logging
@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, time
+from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -17,10 +18,11 @@ from ask_sdk_core.dispatch_components import AbstractExceptionHandler, AbstractR
 from ask_sdk_core.handler_input import HandlerInput
 from ask_sdk_core.skill_builder import SkillBuilder
 from ask_sdk_core.utils import is_intent_name, is_request_type
-from ask_sdk_model import Response
+from ask_sdk_model import Response, Slot
 from cryptography import x509
 from cryptography.x509.verification import PolicyBuilder, Store
 
+from app.budget import NotConfirmed, UnknownCategory
 from app.dictation import plain
 from app.sources import day_label, day_month
 
@@ -74,13 +76,16 @@ VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
 EXAMPLE = "ajoute dentiste vendredi à 14 heures"
 TENNIS_EXAMPLE = "quel est le prochain match de Sinner"
 FOOT_EXAMPLE = "quel a été le dernier match de Lyon"
+EXPENSE_EXAMPLE = "enregistre une dépense de 20 euros pour loisirs sur Amazon"
 HELP = (
-    "Je peux ajouter un évènement au calendrier, ou donner le dernier ou le prochain match d'un joueur de tennis "
-    f"ou d'une équipe de foot. Dites par exemple : {EXAMPLE}, ou : {TENNIS_EXAMPLE}."
+    "Je peux ajouter un évènement au calendrier, enregistrer une dépense, ou donner le dernier ou le prochain "
+    f"match d'un joueur de tennis ou d'une équipe de foot. Dites par exemple : {EXAMPLE}, ou : {EXPENSE_EXAMPLE}, ou : {TENNIS_EXAMPLE}."
 )
 
 # Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
 AddEvent = Callable[[str, date, time | None, bool], bool]
+# Enregistre (montant, formes entendues de la categorie, lieu) et renvoie la categorie retenue (app/budget.py).
+AddExpense = Callable[[Decimal, list[str], str], str]
 # Phrase a dire pour le nom entendu, None s'il est inconnu ; httpx.HTTPError si l'appli de resultats est en panne.
 Answer = Callable[[str], str | None]
 
@@ -179,6 +184,55 @@ class AddEventHandler(AbstractRequestHandler):
         return _say(handler_input, f"J'ai ajouté {title} {when}.")
 
 
+def parse_amount(value: str | None) -> Decimal | None:
+    """Montant strictement positif ; AMAZON.NUMBER ne donne que des chiffres."""
+    amount = Decimal(value) if re.fullmatch(r"\d{1,8}(\.\d{1,2})?", value or "") else Decimal(0)
+    return amount or None
+
+
+def _resolved(slot: Slot) -> list[str]:
+    """Valeur du type personnalise a laquelle Alexa rattache le mot dit (synonymes saisis dans la console)."""
+    authorities = (slot.resolutions.resolutions_per_authority if slot.resolutions else None) or []
+    return [match.value.name for authority in authorities for match in (authority.values or [])[:1]]
+
+
+class AddExpenseHandler(AbstractRequestHandler):
+    def __init__(self, add_expense: AddExpense):
+        self._add_expense = add_expense
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return is_intent_name("AjouterDepenseIntent")(handler_input)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        values = _slots(handler_input)
+        amount = parse_amount(values.get("montant"))
+        category = values.get("categorie", "")
+        source = values.get("source", "")
+        checks = ((amount, "le montant"), (category, "la catégorie"), (source, "où la dépense a été faite"))
+        for value, what in checks:
+            if not value:
+                text = f"Je n'ai pas compris {what}. Redites tout, par exemple : {EXPENSE_EXAMPLE}."
+                return _ask(handler_input, text, EXPENSE_EXAMPLE)
+        source = source[:1].upper() + source[1:]
+        said = [*_resolved(handler_input.request_envelope.request.intent.slots["categorie"]), category]
+        try:
+            name = self._add_expense(amount, said, source)
+        except UnknownCategory as e:
+            text = (
+                f"Je ne connais pas la catégorie {category}. Il y a : {', '.join(e.names)}. Redites toute la dépense."
+            )
+            return _ask(handler_input, text, EXPENSE_EXAMPLE)
+        except NotConfirmed as e:
+            log.warning("Alexa : depense non confirmee (%s)", e)
+            text = "Le budget n'a pas confirmé la dépense. Vérifiez si elle y est avant de recommencer."
+            return _say(handler_input, text)
+        except httpx.HTTPError as e:
+            log.warning("Alexa : budget-foyer indisponible (%s : %s)", type(e).__name__, e)
+            return _say(handler_input, "Le budget ne répond pas, je n'ai pas enregistré la dépense.")
+        euros = f"{amount} euro{'s' if amount >= 2 else ''}".replace(".", ",")
+        return _say(handler_input, f"J'ai ajouté une dépense de {euros} pour {name}, sur {source}.")
+
+
 class QuestionHandler(AbstractRequestHandler):
     """
     Questions sur un nom (slot "joueur" ou "equipe"). Les phrases etant les memes pour le tennis et le foot, Alexa
@@ -254,13 +308,16 @@ class ErrorHandler(AbstractExceptionHandler):
 
     def handle(self, handler_input: HandlerInput, exception: Exception) -> Response:
         log.error("Alexa : erreur pendant la reponse", exc_info=exception)
-        return _say(handler_input, "Désolé, il y a eu un problème. Vérifiez le calendrier avant de recommencer.")
+        return _say(
+            handler_input, "Désolé, il y a eu un problème. Vérifiez le calendrier ou le budget avant de recommencer."
+        )
 
 
 def build_handler(
     skill_id: str,
     signature: AbstractVerifier,
     add_event: AddEvent,
+    add_expense: AddExpense,
     questions: list[QuestionHandler],
     now: datetime,
 ) -> WebserviceSkillHandler:
@@ -268,6 +325,7 @@ def build_handler(
     builder.skill_id = skill_id
     handlers = (
         AddEventHandler(add_event, now.date()),
+        AddExpenseHandler(add_expense),
         *questions,
         HelpHandler(),
         StopHandler(),
