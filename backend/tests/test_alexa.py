@@ -1,0 +1,217 @@
+"""Skill Alexa : requetes signees par un faux certificat Amazon, reponses vocales, ajout dans calendrier-foyer."""
+
+import base64
+import json
+import posixpath
+import re
+from datetime import UTC, date, datetime, time, timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from ask_sdk_webservice_support import verifier as sdk
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+from app import alexa
+from app.dictation import default_end
+from app.routers.alexa import get_signature_verifier
+from tests.conftest import CAL
+
+CERT_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert-test.pem"
+
+
+def _cert(name, key, issuer, issuer_key, ca: bool, domain: str = "") -> x509.Certificate:
+    def dn(value):
+        return x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, value)])
+
+    now = datetime.now(UTC)
+    usage = dict.fromkeys(
+        ("content_commitment", "key_encipherment", "data_encipherment", "key_agreement", "encipher_only"), False
+    )
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(dn(name))
+        .issuer_name(dn(issuer))
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+        .add_extension(
+            x509.KeyUsage(digital_signature=True, key_cert_sign=ca, crl_sign=ca, decipher_only=False, **usage),
+            critical=True,
+        )
+    )
+    issuer_id = x509.AuthorityKeyIdentifier.from_issuer_public_key(issuer_key.public_key())
+    subject_id = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
+    builder = builder.add_extension(issuer_id, critical=False).add_extension(subject_id, critical=False)
+    if domain:
+        builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName(domain)]), critical=False)
+    return builder.sign(issuer_key, hashes.SHA256())
+
+
+@pytest.fixture(scope="module")
+def amazon() -> SimpleNamespace:
+    ca_key, key = (rsa.generate_private_key(public_exponent=65537, key_size=2048) for _ in range(2))
+    ca = _cert("CA de test", ca_key, "CA de test", ca_key, ca=True)
+    leaf = _cert("echo-api", key, "CA de test", ca_key, ca=False, domain="echo-api.amazon.com")
+    return SimpleNamespace(key=key, ca=ca, leaf=leaf)
+
+
+@pytest.fixture
+def signed(client, amazon, monkeypatch):
+    """Le vrai verificateur, avec un certificat deja en cache et (sauf trusted=False) notre CA de confiance."""
+    pem = b"".join(c.public_bytes(serialization.Encoding.PEM) for c in (amazon.leaf, amazon.ca))
+    # Le SDK controle le chemin de l'URL avec les separateurs du systeme : ceux de Linux, comme en production.
+    monkeypatch.setattr(sdk, "os", SimpleNamespace(path=posixpath))
+    monkeypatch.setattr(sdk, "CERT_CHAIN_URL_STARTPATH", "/echo.api/")
+
+    def post(payload: dict, trusted=True, sent: dict | None = None, **headers):
+        verifier = alexa.SignatureVerifier([amazon.ca]) if trusted else alexa.signature_verifier
+        monkeypatch.setitem(verifier._cert_cache, CERT_URL, pem)
+        client.app.dependency_overrides[get_signature_verifier] = lambda: verifier
+        signature = amazon.key.sign(json.dumps(payload).encode(), padding.PKCS1v15(), hashes.SHA256())
+        base = {"SignatureCertChainUrl": CERT_URL, "Signature-256": base64.b64encode(signature).decode()}
+        body = json.dumps(sent or payload)
+        return client.post("/api/alexa", content=body, headers={**base, **headers})
+
+    return post
+
+
+@pytest.fixture
+def ask(signed):
+    def run(*args, **kwargs) -> dict:
+        r = signed(envelope(*args, **kwargs))
+        assert r.status_code == 200
+        return r.json()["response"]
+
+    return run
+
+
+def envelope(intent=None, request_type="IntentRequest", skill_id=None, at=None, **slots) -> dict:
+    skill_id = skill_id or "amzn1.ask.skill.f9a94c3d-df80-4cd1-ae7a-55758f5e61de"
+    request = {
+        "type": request_type,
+        "requestId": "r1",
+        "locale": "fr-FR",
+        "timestamp": (at or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    if intent:
+        named = {k: {"name": k, "confirmationStatus": "NONE", **({"value": v} if v else {})} for k, v in slots.items()}
+        request["intent"] = {"name": intent, "confirmationStatus": "NONE", "slots": named}
+    return {
+        "version": "1.0",
+        "context": {"System": {"application": {"applicationId": skill_id}, "user": {"userId": "u"}}},
+        "request": request,
+    }
+
+
+def event(**slots) -> dict:
+    return envelope("AjouterEvenementIntent", **{"titre": "dentiste", "date": "2027-01-22", "heure": "14:30", **slots})
+
+
+@pytest.fixture
+def created(mock_http) -> list[dict]:
+    events: list[dict] = []
+
+    def add(request: httpx.Request) -> httpx.Response:
+        events.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": 1})
+
+    mock_http.post(f"{CAL}/api/events").mock(side_effect=add)
+    return events
+
+
+def speech(response: dict) -> str:
+    return response["outputSpeech"]["ssml"]
+
+
+def test_evenement_ajoute(signed, created):
+    response = signed(event()).json()["response"]
+    assert speech(response) == "<speak>J'ai ajouté Dentiste le vendredi 22 janvier à 14 heures 30.</speak>"
+    assert response["shouldEndSession"] is True
+    assert created == [
+        {
+            "title": "Dentiste",
+            "allDay": False,
+            "startDate": "2027-01-22",
+            "endDate": "2027-01-22",
+            "startTime": "14:30:00",
+            "endTime": "15:30:00",
+            "personIds": [],
+        }
+    ]
+
+
+def test_moment_vague_et_titre_avec_caracteres_speciaux(signed, created):
+    response = signed(event(titre="courses & <ménage>", heure="EV", date="2027-01-20")).json()["response"]
+    assert "Courses &amp; &lt;ménage&gt; demain à 19 heures." in speech(response)
+    assert created[0]["title"] == "Courses & <ménage>"
+    assert created[0]["startTime"] == "19:00:00"
+
+
+@pytest.mark.parametrize(
+    ("slots", "missing"),
+    [
+        ({"titre": None}, "le titre"),
+        ({"titre": "?"}, "le titre"),
+        ({"date": "2027-W03"}, "le jour"),
+        ({"date": None}, "le jour"),
+        ({"heure": None}, "l'heure"),
+    ],
+)
+def test_demande_de_reformuler(signed, created, slots, missing):
+    response = signed(event(**slots)).json()["response"]
+    assert f"Je n'ai pas compris {missing}" in speech(response)
+    assert response["shouldEndSession"] is False
+    assert created == []
+
+
+def test_calendrier_en_panne(signed, mock_http):
+    mock_http.post(f"{CAL}/api/events").respond(500)
+    assert "Le calendrier ne répond pas" in speech(signed(event()).json()["response"])
+
+
+def test_intents_standards(ask):
+    for request in ({"intent": "AMAZON.HelpIntent"}, {"request_type": "LaunchRequest"}):
+        assert "Je peux ajouter un évènement" in speech(ask(**request))
+    for intent in ("AMAZON.StopIntent", "AMAZON.CancelIntent"):
+        assert ask(intent)["shouldEndSession"] is True
+    assert "outputSpeech" not in ask(request_type="SessionEndedRequest")
+    assert "il y a eu un problème" in speech(ask("IntentInconnu"))
+
+
+def test_requetes_refusees(signed, client, created):
+    refused = [
+        signed(event(), trusted=False),  # chaine de certificats inconnue du systeme
+        signed(event(), sent=event(titre="pirate")),  # corps modifie apres signature
+        signed({**event(), **envelope(skill_id="amzn1.ask.skill.autre")}),
+        signed(envelope("AMAZON.HelpIntent", at=datetime.now(UTC) - timedelta(minutes=10))),  # rejouee
+        signed(event(), SignatureCertChainUrl="https://pirate.test/echo.api/cert.pem"),
+        client.post("/api/alexa", json=event()),  # sans signature
+        client.post("/api/alexa", content=b"\xff"),
+    ]
+    assert [r.status_code for r in refused] == [400] * len(refused)
+    assert created == []
+
+
+def test_lecture_des_dates_et_heures():
+    assert alexa.parse_date("2026-12-25") == date(2026, 12, 25)
+    assert [alexa.parse_date(v) for v in ("2026-02-30", "2026-12", "2026-W52-WE", "")] == [None] * 4
+    assert alexa.parse_time("08") == time(8)
+    assert [alexa.parse_time(v) for v in ("25:00", "XX", "")] == [None] * 3
+    today = date(2026, 12, 21)
+    assert alexa.spoken_day(today, today) == "aujourd'hui"
+    assert alexa.spoken_day(date(2027, 1, 1), today) == "le vendredi premier janvier 2027"
+    assert [alexa.spoken_time(time(h)) for h in (0, 1, 12)] == ["minuit", "1 heure", "midi"]
+    assert (default_end(time(23, 30)), default_end(time(23, 59))) == (time(23, 59), None)
+
+
+def test_version_openssl_a_deux_chiffres():
+    version = "OpenSSL 3.5.10 30 Sep 2026"
+    assert re.search(alexa._OSCRYPTO_VERSION, version) is None
+    with alexa.openssl_version_fix():
+        assert re.search(alexa._OSCRYPTO_VERSION, version)[1] == "3.5.10"
+    assert re.search(alexa._OSCRYPTO_VERSION, version) is None

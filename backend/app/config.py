@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     gmail_auto_confidence: int = 80
     gmail_auto_confidence_new_label: int = 90
 
+    # Skill Alexa "assistant maison" (ajout au calendrier a la voix) : les requetes d'un autre skill sont refusees.
+    alexa_skill_id: str = "amzn1.ask.skill.f9a94c3d-df80-4cd1-ae7a-55758f5e61de"
+
     @property
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)

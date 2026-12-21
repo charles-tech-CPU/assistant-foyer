@@ -1,0 +1,210 @@
+"""
+Skill Alexa "assistant maison" : ajout d'un evenement au calendrier a la voix. Le SDK officiel d'Amazon verifie la
+requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille vers les reponses ci-dessous.
+"""
+
+import logging
+import re
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import date, datetime, time
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+import certifi
+from ask_sdk_core.dispatch_components import AbstractExceptionHandler, AbstractRequestHandler
+from ask_sdk_core.handler_input import HandlerInput
+from ask_sdk_core.skill_builder import SkillBuilder
+from ask_sdk_core.utils import is_intent_name, is_request_type
+from ask_sdk_model import Response
+from cryptography import x509
+from cryptography.x509.verification import PolicyBuilder, Store
+
+from app.sources import day_label
+
+log = logging.getLogger(__name__)
+
+_OSCRYPTO_VERSION = r"\b(\d\.\d\.\d[a-z]*)\b"
+
+
+@contextmanager
+def openssl_version_fix() -> Iterator[None]:
+    """
+    oscrypto 1.3.0 (utilise par le SDK, derniere version publiee) refuse de se charger si un numero de version
+    d'OpenSSL a deux chiffres (3.0.13, 3.5.10...). On elargit son expression, le temps de l'import seulement.
+    """
+    search = re.search
+
+    def patched(pattern, string, flags=0):
+        return search(r"\b(\d+\.\d+\.\d+[a-z]*)\b" if pattern == _OSCRYPTO_VERSION else pattern, string, flags)
+
+    re.search = patched
+    try:
+        yield
+    finally:
+        re.search = search
+
+
+with openssl_version_fix():
+    from ask_sdk_webservice_support.verifier import AbstractVerifier, RequestVerifier
+    from ask_sdk_webservice_support.webservice_handler import WebserviceSkillHandler
+
+
+class SignatureVerifier(RequestVerifier):
+    """
+    Verificateur du SDK (adresse et validite du certificat, signature du corps), sauf la chaine de certificats :
+    le SDK la confie a oscrypto, dont le code natif fait planter Python avec OpenSSL 3. cryptography s'en charge.
+    """
+
+    def __init__(self, roots: list[x509.Certificate]):
+        super().__init__()
+        self._store = Store(roots)
+
+    def _validate_cert_chain(self, cert_chain: bytes) -> None:
+        leaf, *intermediates = x509.load_pem_x509_certificates(cert_chain)
+        verifier = PolicyBuilder().store(self._store).build_server_verifier(x509.DNSName("echo-api.amazon.com"))
+        verifier.verify(leaf, intermediates)  # leve VerificationError si la chaine n'est pas sure
+
+
+# Moments vagues d'AMAZON.TIME (matin, apres-midi, soir, nuit) : une heure par defaut, annoncee dans la reponse.
+VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
+
+EXAMPLE = "ajoute dentiste vendredi à 14 heures"
+HELP = f"Je peux ajouter un évènement au calendrier. Dites par exemple : {EXAMPLE}."
+
+# Ajoute (titre, jour, heure) au calendrier ; False si le calendrier ne repond pas.
+AddEvent = Callable[[str, date, time], bool]
+
+
+def parse_date(value: str | None) -> date | None:
+    """Un jour precis seulement : AMAZON.DATE peut aussi donner une semaine (2026-W52), un mois ou une annee."""
+    if not value or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def parse_time(value: str | None) -> time | None:
+    if not value:
+        return None
+    if value in VAGUE_TIMES:
+        return VAGUE_TIMES[value]
+    match = re.fullmatch(r"(\d{2})(?::(\d{2}))?(?::\d{2})?", value)
+    try:
+        return time(int(match[1]), int(match[2] or 0)) if match else None
+    except ValueError:
+        return None
+
+
+def spoken_day(day: date, today: date) -> str:
+    """'demain', 'le vendredi 25 decembre', 'le vendredi premier janvier 2027' (annee si ce n'est pas celle-ci)."""
+    label = day_label(day, today)
+    if " " not in label:
+        return label
+    year = f" {day.year}" if day.year != today.year else ""
+    return f"le {label.replace(' 1 ', ' premier ')}{year}"
+
+
+def spoken_time(t: time) -> str:
+    if t.minute == 0 and t.hour in (0, 12):
+        return "midi" if t.hour else "minuit"
+    return f"{t.hour} heure{'s' if t.hour > 1 else ''}{f' {t.minute}' if t.minute else ''}"
+
+
+def _say(handler_input: HandlerInput, text: str) -> Response:
+    """Repond et termine la session."""
+    return handler_input.response_builder.speak(escape(text)).set_should_end_session(True).response
+
+
+def _ask(handler_input: HandlerInput, text: str) -> Response:
+    """Repond et laisse le micro ouvert pour que la personne reformule."""
+    return handler_input.response_builder.speak(escape(text)).ask(escape(f"Dites par exemple : {EXAMPLE}.")).response
+
+
+class AddEventHandler(AbstractRequestHandler):
+    def __init__(self, add_event: AddEvent, today: date):
+        self._add_event = add_event
+        self._today = today
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return is_intent_name("AjouterEvenementIntent")(handler_input)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        slots = handler_input.request_envelope.request.intent.slots or {}
+        # "?" : valeur envoyee par Alexa quand elle n'a pas compris le slot.
+        values = {name: (slot.value or "").strip(" ?") for name, slot in slots.items()}
+        title = values.get("titre", "")
+        day = parse_date(values.get("date"))
+        start = parse_time(values.get("heure"))
+        if not title:
+            return _ask(handler_input, f"Je n'ai pas compris le titre. Redites tout, par exemple : {EXAMPLE}.")
+        if day is None:
+            return _ask(handler_input, f"Je n'ai pas compris le jour. Redites tout, par exemple : {EXAMPLE}.")
+        if start is None:
+            return _ask(handler_input, f"Je n'ai pas compris l'heure. Redites tout, par exemple : {EXAMPLE}.")
+        title = title[:1].upper() + title[1:200]
+        if not self._add_event(title, day, start):
+            return _say(handler_input, f"Le calendrier ne répond pas, je n'ai pas pu ajouter {title}.")
+        return _say(handler_input, f"J'ai ajouté {title} {spoken_day(day, self._today)} à {spoken_time(start)}.")
+
+
+class HelpHandler(AbstractRequestHandler):
+    """Aide, ouverture du skill sans demande, ou phrase non reconnue."""
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return is_request_type("LaunchRequest")(handler_input) or any(
+            is_intent_name(name)(handler_input) for name in ("AMAZON.HelpIntent", "AMAZON.FallbackIntent")
+        )
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        return _ask(handler_input, HELP)
+
+
+class StopHandler(AbstractRequestHandler):
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return any(is_intent_name(name)(handler_input) for name in ("AMAZON.CancelIntent", "AMAZON.StopIntent"))
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        return _say(handler_input, "D'accord, à bientôt.")
+
+
+class SessionEndedHandler(AbstractRequestHandler):
+    """Fin de session signalee par Alexa : aucune parole n'est permise dans la reponse."""
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return is_request_type("SessionEndedRequest")(handler_input)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        return handler_input.response_builder.response
+
+
+class ErrorHandler(AbstractExceptionHandler):
+    """Dernier recours : toujours une reponse vocale, jamais une requete qui plante."""
+
+    def can_handle(self, handler_input: HandlerInput, exception: Exception) -> bool:
+        return True
+
+    def handle(self, handler_input: HandlerInput, exception: Exception) -> Response:
+        log.error("Alexa : erreur pendant la reponse", exc_info=exception)
+        return _say(handler_input, "Désolé, il y a eu un problème. Vérifiez le calendrier avant de recommencer.")
+
+
+def build_handler(
+    skill_id: str, signature: AbstractVerifier, add_event: AddEvent, now: datetime
+) -> WebserviceSkillHandler:
+    builder = SkillBuilder()
+    builder.skill_id = skill_id
+    for handler in (AddEventHandler(add_event, now.date()), HelpHandler(), StopHandler(), SessionEndedHandler()):
+        builder.add_request_handler(handler)
+    builder.add_exception_handler(ErrorHandler())
+    # La signature EST verifiee, par le verificateur du SDK recu en parametre : il est partage entre les requetes
+    # pour garder le certificat d'Amazon en memoire. verify_signature=True en recreerait un, vide, a chaque fois.
+    return WebserviceSkillHandler(
+        builder.create(), verify_signature=False, verify_timestamp=True, verifiers=[signature]
+    )
+
+
+# Verificateur de signature partage (cache du certificat).
+signature_verifier = SignatureVerifier(x509.load_pem_x509_certificates(Path(certifi.where()).read_bytes()))

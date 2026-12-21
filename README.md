@@ -33,6 +33,22 @@ composant (`VoiceInput.vue`, bouton 🎙️) sert à deux endroits :
   dans calendrier-foyer (`POST /api/events`) et l'agenda du brief du jour est mis à jour tout de suite.
 - **Discuter** : la question dictée est envoyée dès qu'elle est reconnue.
 
+### Alexa (skill « assistant maison »)
+
+`POST /api/alexa` reçoit l'intent `AjouterEvenementIntent` (slots `titre`, `date`, `heure`) et ajoute l'évènement
+dans calendrier-foyer, pour toute la famille, durée une heure, puis met à jour l'agenda du brief. Moment vague : matin
+9h, après-midi 14h, soir 19h, nuit 21h (l'heure retenue est annoncée). Titre, jour ou heure incompris (« la semaine
+prochaine ») : Alexa demande de reformuler.
+
+Le SDK officiel d'Amazon (`ask-sdk-webservice-support`) vérifie signature, certificat et horodatage, et le skill doit
+être `ALEXA_SKILL_ID` ; toute autre requête reçoit une erreur 400.
+
+Seul ce chemin passe par Tailscale Funnel (chemin complet dans la cible) :
+
+```bash
+tailscale funnel --bg --set-path=/api/alexa http://localhost:8088/api/alexa
+```
+
 ## Films, séries, jeux
 
 Page **Films, séries, jeux** : chaque personne du foyer (celles de calendrier-foyer) a son propre statut par titre (à voir / en cours / vu, plus archivé), indépendamment des autres.
@@ -322,6 +338,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `GMAIL_SORT_TIME` | `05:15` | tri automatique du matin (avant `BRIEF_TIME`) |
 | `GMAIL_MAX_PER_RUN` | `30` | mails traités au plus par tri (~15-30 s chacun pour le modèle sur le CPU) ; les suivants au tri d'après |
 | `GMAIL_AUTO_CONFIDENCE`, `GMAIL_AUTO_CONFIDENCE_NEW_LABEL` | `80`, `90` | confiance minimale (0-100) pour ranger sans demander, dans une étiquette existante / nouvelle |
+| `ALEXA_SKILL_ID` | identifiant du skill « assistant maison » | seul skill Alexa accepté par `POST /api/alexa` |
 | `OLLAMA_URL` | `http://localhost:11434` | API d'Ollama (en prod : `http://assistant-ollama:11434`) ; vide = IA désactivée |
 | `OLLAMA_MODEL` | `gemma3:4b` | modèle utilisé |
 | `OLLAMA_TIMEOUT_SECONDS` | `180` | au-delà, pas d'intro / le chat répond « indisponible » |
@@ -330,7 +347,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 
 - Backend : `backend/Dockerfile` (port 8088, volume `/data` pour la base).
 - Frontend : `frontend/Dockerfile` (nginx, port 80).
-- Accès **uniquement via Tailscale** (HTTPS) : backend 8388, frontend 8289 (8189 côté HTTP, 8188 étant pris par lolmanager-frontend), pas de port HTTP publié sur le réseau local.
+- Accès **uniquement via Tailscale** (HTTPS), sauf `/api/alexa` (Funnel, voir **Alexa**) : backend 8388, frontend 8289 (8189 côté HTTP, 8188 étant pris par lolmanager-frontend), pas de port HTTP publié sur le réseau local.
 
 ### Service Ollama (docker-compose partagé)
 

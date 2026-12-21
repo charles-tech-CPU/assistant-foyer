@@ -14,6 +14,7 @@ from app.db import init_engine, new_session
 from app.media import library
 from app.routers import (
     adventure,
+    alexa,
     books,
     brief,
     calendar,
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     app.include_router(surprise.router)
     app.include_router(progress.router)
     app.include_router(calendar.router)
+    app.include_router(alexa.router)
     app.include_router(jobsearch.router)
     app.include_router(gmail.router)
 

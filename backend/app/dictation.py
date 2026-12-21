@@ -172,6 +172,12 @@ def _title(original: str, used: list[str]) -> str:
     return title[:1].upper() + title[1:]
 
 
+def default_end(start: time) -> time | None:
+    """Fin par defaut : une heure apres le debut, sans depasser minuit (None a 23h59)."""
+    end = time(min(start.hour + 1, 23), start.minute if start.hour < 23 else 59)
+    return end if end > start else None
+
+
 def parse(text: str, today: date, persons: list[dict] | None = None) -> dict:
     """
     Le rendez-vous dicte : {title, date, startTime, endTime, allDay, personIds}. Sans date reconnue :
@@ -190,7 +196,7 @@ def parse(text: str, today: date, persons: list[dict] | None = None) -> dict:
     ]
     who = [f"{link} {plain(p['firstName'])}" for p in persons if p["id"] in mentioned for link in ("pour", "avec")]
     if start and not end:
-        end = time(min(start.hour + 1, 23), start.minute if start.hour < 23 else 59)
+        end = default_end(start)
     return {
         "title": _title(text, used_time + used_date + who) or "Rendez-vous",
         "date": (day or today).isoformat(),

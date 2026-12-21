@@ -1,0 +1,65 @@
+"""
+Requetes du skill Alexa "assistant maison". Seule route exposee sur Internet (Tailscale Funnel) : elle n'accepte
+que les requetes signees par Amazon pour ce skill.
+"""
+
+import logging
+from datetime import date, datetime, time
+from typing import Annotated
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from app import alexa
+from app.config import Settings, get_settings
+from app.db import get_session
+from app.deps import get_http_client, get_now
+from app.dictation import default_end
+from app.routers import calendar
+
+log = logging.getLogger(__name__)
+router = APIRouter(tags=["alexa"])
+
+# Alexa abandonne au bout de 8 s : mieux vaut annoncer avant que le calendrier ne repond pas.
+CALENDAR_TIMEOUT_SECONDS = 3.0
+
+
+async def raw_body(request: Request) -> bytes:
+    """Corps exact de la requete : la signature porte sur ces octets."""
+    return await request.body()
+
+
+def get_signature_verifier() -> alexa.AbstractVerifier:
+    return alexa.signature_verifier
+
+
+@router.post("/api/alexa", responses={400: {"description": "Requete qui ne vient pas d'Alexa pour ce skill"}})
+def receive(
+    request: Request,
+    body: Annotated[bytes, Depends(raw_body)],
+    signature: Annotated[alexa.AbstractVerifier, Depends(get_signature_verifier)],
+    session: Annotated[Session, Depends(get_session)],
+    client: Annotated[httpx.Client, Depends(get_http_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    now: Annotated[datetime, Depends(get_now)],
+) -> dict:
+    client.timeout = CALENDAR_TIMEOUT_SECONDS
+
+    def add_event(title: str, day: date, start: time) -> bool:
+        # Sans personne : evenement de toute la famille.
+        event = calendar.EventIn(title=title, date=day, startTime=start, endTime=default_end(start))
+        try:
+            calendar.add_event(event, session, client, settings, now)
+        except HTTPException:
+            return False
+        return True
+
+    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, now)
+    try:
+        return handler.verify_request_and_dispatch(dict(request.headers), body.decode("utf-8"))
+    except Exception as e:
+        # Les erreurs de nos reponses sont deja traitees par ErrorHandler : ici, la requete est illisible ou refusee
+        # (le SDK ne leve pas toujours sa propre exception : base64 invalide, certificat introuvable...).
+        log.warning("Alexa : requete refusee (%s : %s)", type(e).__name__, e)
+        raise HTTPException(status_code=400, detail="Requête Alexa refusée.") from e
