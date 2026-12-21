@@ -10,7 +10,7 @@ Assistant personnel du foyer : un **brief quotidien** prêt vers 6h, accessible 
 | Anniversaires (le jour même, ou rappel dans les 7 jours ; sinon toujours le **prochain à venir**, même dans plusieurs mois ; section absente si aucun anniversaire n'est connu) | personnes du foyer, avec l'âge : calendrier-foyer `GET /api/persons` (`birthDate`) ; amis et famille : événements de l'année à venir dont le titre contient « anniversaire » (`GET /api/events`), prénom tiré du titre, sans âge, sans doublon avec le foyer |
 | Sport | règle fixe : 18h30 en semaine, le matin le week-end (`SPORT_*`), avec le programme concret du jour (thème et exercices, `WEEK_PLAN` dans `app/sources/sport.py`) |
 | Devoirs de l'enfant (en retard, aujourd'hui, demain, puis le reste de la semaine) | saisis dans l'appli (page **Devoirs**) |
-| Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie au-delà de son budget ce mois-ci, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts), si `BUDGET_URL` est défini |
+| Budget : « il te reste X € à économiser » par objectif voyage actif, et alertes (catégorie ou total du mois au-delà de son budget, objectif en retard) ; section absente s'il n'y a rien à signaler | budget-foyer `GET /api/brief` (textes prêts) et `GET /api/summary/month/{année}/{mois}` (total), si `BUDGET_URL` est défini |
 | Mails : mails rangés depuis le brief précédent (au plus 7 jours ; expéditeur : objet → étiquette, 15 lignes puis renvoi à l'historique), nouvelles étiquettes créées, nombre de mails à valider ; section absente si Gmail n'est pas configuré et connecté | tri Gmail du matin (voir **Tri des mails Gmail**), lu dans la base locale |
 | Résultats à checker | foot-results et lol-results (équipes suivies : dernier résultat des 7 derniers jours et prochain match programmé, quelle que soit sa date ; toutes les fiches d'un club en double sont lues), tennis-results (joueurs favoris des tournois en cours) |
 | Caméra (hier) | camera-foyer `GET /api/videos/{date}/timeline` (assemblée à 00:15) |
@@ -44,7 +44,8 @@ incompris (« la semaine prochaine ») : Alexa demande de reformuler.
 `AjouterDepenseIntent` (`app/budget.py`) enregistre une dépense à la date du jour dans budget-foyer (`BUDGET_URL`) :
 slots `montant` (`AMAZON.NUMBER`, euros entiers), `categorie` et `source` (types personnalisés). La source devient le
 libellé de la ligne. La catégorie est cherchée parmi les dépenses de budget-foyer, y compris une partie du nom
-(« gaz », « loyer ») ou un synonyme saisi dans la console ; si elle est inconnue, rien n'est enregistré et Alexa cite
+(« gaz », « loyer ») ou un synonyme (`SYNONYMS` : cadeaux → Loisirs, courses → Alimentation, essence → Carburant ;
+ou saisi dans la console) ; si elle est inconnue, rien n'est enregistré et Alexa cite
 celles qui existent.
 
 Deux autres intents interrogent tennis-results (`app/tennis.py`), avec un slot `joueur` (`AMAZON.SearchQuery`) :
@@ -342,6 +343,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `CALENDAR_URL`, `CAMERA_URL`, `FOOTBALL_URL`, `TENNIS_URL`, `LOL_URL` | `http://localhost:808x` | API des autres applis (en prod : adresses du réseau Docker) |
 | `RECIPES_URL`, `RECIPES_APP_URL` | `http://localhost:8085`, `https://serveur-foyer.tail0af124.ts.net:8287` | API de recettes-frigo (Surprise-moi) et adresse de l'appli (liens vers les recettes) |
 | `BUDGET_URL` | (vide) | API de budget-foyer (ex. `http://localhost:8083`) ; vide = pas de section Budget dans le brief |
+| `BUDGET_MONTHLY_CAP` | `3000` | plafond des dépenses du mois en euros, toutes catégories confondues (hors épargne) ; `0` = pas de plafond |
 | `BRIEF_TIME` | `05:45` | heure de préparation du brief |
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |
 | `FOOTBALL_TEAMS`, `LOL_TEAMS` | `Lyon,Paris Saint-Germain,Real Madrid` / `Karmine Corp,Fnatic` | équipes suivies ; le nom est retrouvé même écrit autrement (« Paris Saint Germain », « Paris SG » et « PSG » donnent la même équipe : accents, tirets, alias connus, sigle, « FC »/« Club » ignorés, petite faute de frappe ; `app/sources/teams.py`) |

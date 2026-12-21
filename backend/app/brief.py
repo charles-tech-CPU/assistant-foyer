@@ -67,7 +67,8 @@ def build_sections(session: Session, client: httpx.Client, settings: Settings, n
         """Section absente si budget-foyer n'est pas configure ou s'il n'y a rien a signaler."""
         if not settings.budget_url:
             return []
-        section = safe("budget", "Budget", "💶", lambda: budget_section(client, settings.budget_url))
+        cap = settings.budget_monthly_cap
+        section = safe("budget", "Budget", "💶", lambda: budget_section(client, settings.budget_url, today, cap))
         return [section] if section else []
 
     def watch() -> Section:

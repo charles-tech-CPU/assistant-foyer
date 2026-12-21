@@ -11,6 +11,9 @@ from app.textmatch import heard
 
 LABEL_MAX = 160  # taille du libelle dans budget-foyer
 
+# Mots courants qui ne sont pas des categories de budget-foyer, ranges sous un nom (ou une partie de nom) existant.
+SYNONYMS = {"Loisirs": ["cadeau", "cadeaux"], "Alimentation": ["courses"], "Carburant": ["essence"]}
+
 
 class UnknownCategory(Exception):
     """Aucune categorie de depense ne correspond ; `names` : celles qui existent, pretes a etre dites."""
@@ -29,9 +32,25 @@ def _parts(name: str) -> list[str]:
     return [name, *(part.strip() for part in re.split(r"[/()]", name) if part.strip())]
 
 
+def _synonyms(name: str) -> list[str]:
+    return [word for part in _parts(name) for word in SYNONYMS.get(part, [])]
+
+
 def _singular(text: str) -> str:
     """Sans article ni pluriel, qu'Alexa ajoute ou retire : 'les loisirs' -> 'loisir'."""
     return re.sub(r"^(les?|la|des?|du|l['’])\s*\b", "", text.strip(), flags=re.IGNORECASE).rstrip("s")
+
+
+def _find(said: list[str], categories: list[dict]) -> dict | None:
+    """Les vrais noms d'abord : une categorie "Cadeaux" creee plus tard l'emporterait sur le synonyme."""
+    for names in (_parts, _synonyms):
+        named = [(c, [_singular(n) for n in names(c["name"])]) for c in categories]
+        named = [(c, words) for c, words in named if words]
+        for text in said:
+            found = heard(_singular(text), named, lambda item: item[1])
+            if len(found) == 1:
+                return found[0][0]
+    return None
 
 
 def spoken(name: str) -> str:
@@ -45,17 +64,14 @@ def add_expense(client: httpx.Client, base_url: str, today: date, amount: Decima
     va dans le libelle de la ligne, comme a la saisie ("Carrefour"). Renvoie le nom de la categorie retenue.
     """
     categories = [c for c in get_json(client, f"{base_url}/api/categories") if c["type"] == "DEPENSE"]
-    for text in said:
-        found = heard(_singular(text), categories, lambda c: [_singular(part) for part in _parts(c["name"])])
-        if len(found) == 1:
-            break
-    else:
+    category = _find(said, categories)
+    if category is None:
         raise UnknownCategory([spoken(c["name"]) for c in categories])
     line = {
         "year": today.year,
         "month": today.month,
         "day": today.day,
-        "categoryId": found[0]["id"],
+        "categoryId": category["id"],
         "label": source[:LABEL_MAX],
         "amount": str(amount),
     }
@@ -63,4 +79,4 @@ def add_expense(client: httpx.Client, base_url: str, today: date, amount: Decima
         client.post(f"{base_url}/api/transactions", json=line).raise_for_status()
     except httpx.HTTPError as e:
         raise NotConfirmed(f"{type(e).__name__} : {e}") from e
-    return spoken(found[0]["name"])
+    return spoken(category["name"])

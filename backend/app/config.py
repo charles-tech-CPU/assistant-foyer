@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     openlibrary_url: str = "https://openlibrary.org"
     # budget-foyer (objectifs d'epargne voyage, alertes) ; vide = pas de section Budget dans le brief.
     budget_url: str = ""
+    # Plafond des depenses du mois, toutes categories confondues, en euros (alerte dans le brief) ; 0 = pas de plafond.
+    budget_monthly_cap: float = 3000
     http_timeout_seconds: float = 10.0
 
     # Brief du matin : heure de preparation (il doit etre pret vers 6h).

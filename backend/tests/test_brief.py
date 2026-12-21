@@ -2,6 +2,7 @@ from datetime import date, datetime
 from unittest.mock import patch
 
 import httpx
+import pytest
 
 from app.config import Settings
 from app.db import new_session
@@ -435,6 +436,7 @@ def test_budget_objectifs_et_alertes(client, mock_http, settings):
             ],
         }
     )
+    mock_http.get(f"{BUDGET}/api/summary/month/2027/1").respond(json={"totalDepenses": 560})
     mock_http.route().respond(503)  # les autres applis en panne
 
     brief = client.post("/api/brief/regenerate").json()
@@ -449,9 +451,33 @@ def test_budget_objectifs_et_alertes(client, mock_http, settings):
     assert keys.index("homework") < keys.index("budget") < keys.index("results")
 
 
+@pytest.mark.parametrize(
+    ("spent", "cap", "expected"),
+    [
+        (
+            3500.54,
+            3000,
+            ["Alerte : Toutes catégories : 3 500,54 € dépensés ce mois-ci pour un budget de 3 000 € (+500,54 €)."],
+        ),
+        (3000, 3000, []),  # atteint, pas depasse
+        (3500.54, 0, []),  # pas de plafond
+        (None, 3000, ["Le plafond global du mois n'a pas pu être vérifié."]),
+    ],
+)
+def test_plafond_global_du_mois(client, mock_http, settings, spent, cap, expected):
+    settings.budget_url, settings.budget_monthly_cap = BUDGET, cap
+    alert = "Loisirs : 310 € dépensés ce mois-ci pour un budget de 300 € (+10 €)."
+    mock_http.get(f"{BUDGET}/api/brief").respond(json={"goals": [], "alerts": [{"message": alert}]})
+    mock_http.get(f"{BUDGET}/api/summary/month/2027/1").respond(json={"totalDepenses": spent})
+    mock_http.route().respond(503)  # les autres applis en panne
+    brief = client.post("/api/brief/regenerate").json()
+    assert section(brief, "budget")["lines"] == [*expected, f"Alerte : {alert}"]
+
+
 def test_budget_rien_a_signaler_ou_en_panne(client, mock_http, settings):
     route = mock_http.get(f"{BUDGET}/api/brief")
     route.respond(json={"goals": [], "alerts": []})
+    mock_http.get(f"{BUDGET}/api/summary/month/2027/1").respond(json={"totalDepenses": 560})
     mock_http.route().respond(503)  # les autres applis en panne
     # Pas configure : pas de section, budget-foyer n'est pas appele.
     brief = client.post("/api/brief/regenerate").json()

@@ -248,7 +248,15 @@ BUDGET = "http://budget.test"
 @pytest.fixture
 def budget(mock_http, settings):
     settings.budget_url = BUDGET
-    names = ["Alimentation", "Loisirs", "Electricite / Gaz", "Logement (credit/loyer)", "Eau", "Divers"]
+    names = [
+        "Alimentation",
+        "Loisirs",
+        "Electricite / Gaz",
+        "Logement (credit/loyer)",
+        "Eau",
+        "Divers",
+        "Transport / Carburant",
+    ]
     categories = [{"id": i, "name": name, "type": "DEPENSE"} for i, name in enumerate(names, start=1)]
     categories.append({"id": 9, "name": "Salaire", "type": "REVENU"})
     return SimpleNamespace(
@@ -285,21 +293,31 @@ def test_depense_enregistree(ask, budget, clock):
         ("électricité", "Electricite et Gaz"),
         ("loyer", "Logement"),
         ("divers", "Divers"),
+        ("cadeau", "Loisirs"),
+        ("cadeaux", "Loisirs"),
+        ("les courses", "Alimentation"),
+        ("essence", "Transport et Carburant"),
     ],
 )
 def test_categorie_de_depense_reconnue(ask, budget, said, name):
     assert f"pour {name}, sur Amazon" in speech(expense(ask, categorie=said))
 
 
+def test_vraie_categorie_avant_le_synonyme(ask, budget):
+    names = ["Loisirs", "Cadeaux"]
+    budget.categories.respond(json=[{"id": i, "name": n, "type": "DEPENSE"} for i, n in enumerate(names)])
+    assert "pour Cadeaux, sur Amazon" in speech(expense(ask, categorie="cadeaux"))
+
+
 def test_categorie_par_synonyme_de_la_console(signed, budget):
-    payload = envelope("AjouterDepenseIntent", montant="20", categorie="cadeaux", source="Amazon")
+    payload = envelope("AjouterDepenseIntent", montant="20", categorie="jeux de société", source="Amazon")
     values = [{"value": {"name": "Loisirs", "id": "1"}}]
     authority = {"authority": "a", "status": {"code": "ER_SUCCESS_MATCH"}, "values": values}
     payload["request"]["intent"]["slots"]["categorie"]["resolutions"] = {"resolutionsPerAuthority": [authority]}
     assert "pour Loisirs, sur Amazon" in speech(signed(payload).json()["response"])
 
 
-@pytest.mark.parametrize("said", ["cadeaux", "salaire"])
+@pytest.mark.parametrize("said", ["chaussures", "salaire"])
 def test_categorie_inconnue_rien_d_enregistre(ask, budget, said):
     response = expense(ask, categorie=said)
     assert f"Je ne connais pas la catégorie {said}. Il y a : Alimentation, Loisirs," in speech(response)
