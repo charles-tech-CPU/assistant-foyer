@@ -53,6 +53,10 @@ celles qui existent.
 le nom le plus proche au son et, à égalité, le plus connu, sinon un titre du catalogue au nom proche. Un film déjà vu
 redevient « à voir » si on le demande ; une série déjà dans la liste n'est pas touchée (état calculé).
 
+`QueFaireIntent` (`app/child_today.py`, sans slot) répond à l'enfant (`CHILD_NAME`) : devoirs non faits en retard, du jour
+et du lendemain, séance d'exercices du jour si elle n'est pas finie, puis idées pour s'amuser (histoire, leçon de fon
+pas encore réussie, quiz Pokémon). Devoirs et séance finis : « Tu n'as rien de prévu aujourd'hui, profites-en ! ».
+
 Deux autres intents interrogent tennis-results (`app/tennis.py`), avec un slot `joueur` (`AMAZON.SearchQuery`) :
 `DernierMatchJoueurIntent` (tour, tournoi, surface, catégorie, adversaire, score, vainqueur) et
 `ProchainMatchJoueurIntent` (adversaire et son statut dans le tableau, ou ce qui manque pour le connaître). Le nom est

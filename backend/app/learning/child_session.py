@@ -259,6 +259,14 @@ def _last_today(session: Session, now: datetime) -> ChildSession | None:
     ).first()
 
 
+def state(session: Session, now: datetime) -> str:
+    """ "new" (pas commencee), "started" ou "finished" ; ne prepare pas la seance."""
+    row = _last_today(session, now)
+    if row is None or (row.finished_at is None and not row.position):
+        return "new"
+    return "started" if row.finished_at is None else "finished"
+
+
 def current(session: Session, now: datetime, seed: int | None = None) -> dict:
     """La derniere seance du jour, finie ou non ; preparee s'il n'y en a pas encore."""
     return _view(_last_today(session, now) or _create(session, now, seed))

@@ -260,6 +260,19 @@ class TitleHandler(AbstractRequestHandler):
             return _say(handler_input, "La recherche de films et de séries ne répond pas. Réessayez plus tard.")
 
 
+class ChildTodayHandler(AbstractRequestHandler):
+    """ "Qu'est-ce que je peux faire ?" : le programme de l'enfant (app/child_today.py)."""
+
+    def __init__(self, summary: Callable[[], str]):
+        self._summary = summary
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return is_intent_name("QueFaireIntent")(handler_input)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        return _say(handler_input, self._summary())
+
+
 class QuestionHandler(AbstractRequestHandler):
     """
     Questions sur un nom (slot "joueur" ou "equipe"). Les phrases etant les memes pour le tennis et le foot, Alexa

@@ -12,13 +12,14 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import alexa, budget, foot, tennis
+from app import alexa, budget, child_today, foot, tennis
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_http_client, get_now
 from app.dictation import default_end
 from app.media import voice
 from app.routers import calendar
+from app.routers.progress import child_person
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["alexa"])
@@ -72,8 +73,17 @@ def receive(
         "DernierMatchEquipeIntent": [foot_last, tennis_last],
         "ProchainMatchEquipeIntent": [foot_next, tennis_next],
     }
+
+    def child_summary() -> str:
+        try:
+            person = child_person(client, settings)["id"]
+        except HTTPException:  # calendrier en panne ou enfant non configure : le reste se dit quand meme
+            person = None
+        return child_today.summary(session, settings, person, now)
+
     me = (session, client, settings, settings.alexa_person_id, now)
     others = [
+        alexa.ChildTodayHandler(child_summary),
         alexa.TitleHandler(
             {
                 "MarquerFilmVuIntent": partial(voice.mark_film_seen, *me),

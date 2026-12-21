@@ -21,7 +21,7 @@ ClientDep = Annotated[httpx.Client, Depends(get_http_client)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-def _child(client: httpx.Client, settings: Settings) -> dict:
+def child_person(client: httpx.Client, settings: Settings) -> dict:
     """La personne de calendrier-foyer dont le prenom est CHILD_NAME."""
     if not settings.child_name:
         raise HTTPException(status_code=404, detail="Prénom de l'enfant non configuré (CHILD_NAME).")
@@ -50,4 +50,4 @@ def weekly(
     now: NowDep,
     week: Annotated[date | None, Query(description="Un jour de la semaine voulue (par defaut : cette semaine)")] = None,
 ) -> dict:
-    return progress.weekly(session, _child(client, settings), week or now.date(), now.date())
+    return progress.weekly(session, child_person(client, settings), week or now.date(), now.date())
