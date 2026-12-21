@@ -36,6 +36,7 @@ class EventIn(BaseModel):
     startTime: time | None = None
     endTime: time | None = None
     personIds: list[int] = []
+    yearly: bool = False
 
     @model_validator(mode="after")
     def _end_after_start(self):
@@ -71,6 +72,8 @@ def add_event(body: EventIn, session: SessionDep, client: ClientDep, settings: S
         "endTime": body.endTime.strftime("%H:%M:%S") if body.endTime else None,
         "personIds": body.personIds,
     }
+    if body.yearly:
+        payload["recurrenceFrequency"] = "YEARLY"
     try:
         response = client.post(f"{settings.calendar_url}/api/events", json=payload)
         response.raise_for_status()

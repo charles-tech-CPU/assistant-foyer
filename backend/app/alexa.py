@@ -20,7 +20,8 @@ from ask_sdk_model import Response
 from cryptography import x509
 from cryptography.x509.verification import PolicyBuilder, Store
 
-from app.sources import day_label
+from app.dictation import plain
+from app.sources import day_label, day_month
 
 log = logging.getLogger(__name__)
 
@@ -72,8 +73,8 @@ VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
 EXAMPLE = "ajoute dentiste vendredi à 14 heures"
 HELP = f"Je peux ajouter un évènement au calendrier. Dites par exemple : {EXAMPLE}."
 
-# Ajoute (titre, jour, heure) au calendrier ; False si le calendrier ne repond pas.
-AddEvent = Callable[[str, date, time], bool]
+# Ajoute (titre, jour, heure, tous les ans) au calendrier ; False si le calendrier ne repond pas.
+AddEvent = Callable[[str, date, time, bool], bool]
 
 
 def parse_date(value: str | None) -> date | None:
@@ -105,6 +106,11 @@ def spoken_day(day: date, today: date) -> str:
         return label
     year = f" {day.year}" if day.year != today.year else ""
     return f"le {label.replace(' 1 ', ' premier ')}{year}"
+
+
+def spoken_yearly_day(day: date) -> str:
+    """'le 25 decembre' : ni jour de la semaine ni annee, qui changent d'une fois a l'autre."""
+    return f"le {'premier' if day.day == 1 else day.day} {day_month(day).split()[1]}"
 
 
 def spoken_time(t: time) -> str:
@@ -145,9 +151,14 @@ class AddEventHandler(AbstractRequestHandler):
         if start is None:
             return _ask(handler_input, f"Je n'ai pas compris l'heure. Redites tout, par exemple : {EXAMPLE}.")
         title = title[:1].upper() + title[1:200]
-        if not self._add_event(title, day, start):
+        yearly = "anniversaire" in plain(title)
+        if not self._add_event(title, day, start, yearly):
             return _say(handler_input, f"Le calendrier ne répond pas, je n'ai pas pu ajouter {title}.")
-        return _say(handler_input, f"J'ai ajouté {title} {spoken_day(day, self._today)} à {spoken_time(start)}.")
+        if yearly:
+            when = f"{spoken_yearly_day(day)} à {spoken_time(start)}, tous les ans"
+        else:
+            when = f"{spoken_day(day, self._today)} à {spoken_time(start)}"
+        return _say(handler_input, f"J'ai ajouté {title} {when}.")
 
 
 class HelpHandler(AbstractRequestHandler):

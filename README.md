@@ -37,7 +37,8 @@ composant (`VoiceInput.vue`, bouton 🎙️) sert à deux endroits :
 
 `POST /api/alexa` reçoit l'intent `AjouterEvenementIntent` (slots `titre`, `date`, `heure`) et ajoute l'évènement
 dans calendrier-foyer, pour toute la famille, durée une heure, puis met à jour l'agenda du brief. Moment vague : matin
-9h, après-midi 14h, soir 19h, nuit 21h (l'heure retenue est annoncée). Titre, jour ou heure incompris (« la semaine
+9h, après-midi 14h, soir 19h, nuit 21h (l'heure retenue est annoncée). Un titre contenant « anniversaire » est répété
+tous les ans. Titre, jour ou heure incompris (« la semaine
 prochaine ») : Alexa demande de reformuler.
 
 Le SDK officiel d'Amazon (`ask-sdk-webservice-support`) vérifie signature, certificat et horodatage, et le skill doit

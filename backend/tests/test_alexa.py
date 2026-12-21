@@ -152,6 +152,13 @@ def test_moment_vague_et_titre_avec_caracteres_speciaux(signed, created):
     assert created[0]["startTime"] == "19:00:00"
 
 
+@pytest.mark.parametrize("title", ["anniversaire de Paul", "ANNIVERSAIRE", "fête d'annivérsaire"])
+def test_anniversaire_tous_les_ans(signed, created, title):
+    response = signed(event(titre=title, date="2027-12-25", heure="MO")).json()["response"]
+    assert speech(response).endswith(" le 25 décembre à 9 heures, tous les ans.</speak>")
+    assert (created[0]["recurrenceFrequency"], created[0]["startDate"]) == ("YEARLY", "2027-12-25")
+
+
 @pytest.mark.parametrize(
     ("slots", "missing"),
     [
@@ -205,6 +212,7 @@ def test_lecture_des_dates_et_heures():
     today = date(2026, 12, 21)
     assert alexa.spoken_day(today, today) == "aujourd'hui"
     assert alexa.spoken_day(date(2027, 1, 1), today) == "le vendredi premier janvier 2027"
+    assert alexa.spoken_yearly_day(date(2027, 1, 1)) == "le premier janvier"
     assert [alexa.spoken_time(time(h)) for h in (0, 1, 12)] == ["minuit", "1 heure", "midi"]
     assert (default_end(time(23, 30)), default_end(time(23, 59))) == (time(23, 59), None)
 
