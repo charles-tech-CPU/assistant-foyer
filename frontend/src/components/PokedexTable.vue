@@ -6,7 +6,28 @@
       Les niveaux et les pierres précises ne sont pas encore importés. Sur le serveur (environ une minute) :
       <code>docker exec assistant-foyer-backend python -m app.pokemon.importer --evolutions</code>
     </p>
-    <div class="scroll" tabindex="0" role="region" aria-label="Tableau du Pokédex">
+    <details class="card filters" :open="WIDE">
+      <summary>Filtres</summary>
+      <div v-for="f in FILTERS" :key="f.key" class="filter" role="group" :aria-label="f.label">
+        <strong>{{ f.label }}</strong>
+        <button
+          v-for="o in options[f.key]"
+          :key="o.value"
+          type="button"
+          class="chip"
+          :class="{ on: chosen[f.key].includes(o.value) }"
+          :style="chosen[f.key].includes(o.value) ? o.color : null"
+          :aria-pressed="chosen[f.key].includes(o.value)"
+          @click="toggle(f.key, o.value)"
+        >{{ o.label }}</button>
+      </div>
+    </details>
+    <div class="bar">
+      <span class="muted" role="status">{{ sorted.length }} Pokémon sur {{ rows.length }}</span>
+      <button type="button" class="secondary reset" :disabled="untouched" @click="reset">Réinitialiser</button>
+    </div>
+    <p v-if="!sorted.length" class="card muted">Aucun Pokémon ne correspond à ces filtres.</p>
+    <div v-else class="scroll" tabindex="0" role="region" aria-label="Tableau du Pokédex">
       <table>
         <thead>
           <tr>
@@ -92,10 +113,51 @@ const sortValue = (p, key) => (key === 'stage' && p.stage === 'Base' ? '1' : val
 // numeric : "Niveau 7" avant "Niveau 16"
 const collator = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' })
 
+// Plusieurs choix par filtre (l'un OU l'autre) ; les filtres se cumulent (ET). of : valeurs d'un Pokemon a comparer
+const FILTERS = [
+  { key: 'generation', label: 'Génération', of: p => [p.generation] },
+  { key: 'type', label: 'Type (1 ou 2)', of: p => [p.type1.label, p.type2] },
+  { key: 'status', label: 'Statut', of: p => [p.status] }
+]
+const STATUSES = [
+  'Légendaire', 'Starter', 'Fabuleux', 'Pikachu-like', 'Ultra-Chimère', 'Paradoxe', 'Pseudo-légendaire', 'Fossile', 'Bébé', ''
+]
+// Telephone : filtres replies au depart, pour voir le tableau
+const WIDE = window.innerWidth > 640
+const none = () => ({ generation: [], type: [], status: [] })
+const chosen = ref(none())
+
+const options = computed(() => {
+  const types = new Map(rows.value.map(p => [p.type1.label, COLORS[p.type1.value]]))
+  return {
+    generation: [...new Set(rows.value.map(p => p.generation))].sort((a, b) => a - b).map(g => ({ value: g, label: g })),
+    type: [...types].sort(([a], [b]) => collator.compare(a, b)).map(([t, color]) => ({ value: t, label: t, color })),
+    status: STATUSES.map(s => ({ value: s, label: s || 'Sans statut' }))
+  }
+})
+
+function toggle(key, option) {
+  const list = chosen.value[key]
+  chosen.value[key] = list.includes(option) ? list.filter(o => o !== option) : [...list, option]
+}
+
+const untouched = computed(() => !sort.value.key && FILTERS.every(f => !chosen.value[f.key].length))
+
+function reset() {
+  chosen.value = none()
+  sort.value = { key: null, up: true }
+}
+
+const filtered = computed(() =>
+  rows.value.filter(p =>
+    FILTERS.every(({ key, of }) => !chosen.value[key].length || of(p).some(v => chosen.value[key].includes(v)))
+  )
+)
+
 const sorted = computed(() => {
   const { key, up } = sort.value
-  if (!key) return rows.value
-  return [...rows.value].sort((a, b) => {
+  if (!key) return filtered.value
+  return [...filtered.value].sort((a, b) => {
     const x = sortValue(a, key)
     const y = sortValue(b, key)
     // Les cases vides restent en bas dans les deux sens
@@ -131,6 +193,24 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.filters { margin-bottom: 12px; padding: 12px 16px; }
+.filters summary { cursor: pointer; font-weight: 700; }
+.filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.filter strong { flex: 0 0 110px; font-size: 14px; }
+.chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 14px;
+}
+.chip.on { border-color: var(--text); background: var(--primary); color: var(--on-primary); }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.reset { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+@media (max-width: 640px) { .filter strong { flex-basis: 100%; } }
 /* Le tableau est plus large que la page : il prend toute la fenetre et defile dans son cadre. */
 .scroll {
   width: calc(100vw - 40px);

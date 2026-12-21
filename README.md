@@ -169,7 +169,8 @@ possible au moins 4 réponses par case. Une case vaut 5 points jusqu'à 5 répon
 d'évolution ne sont proposées qu'une fois importées (`--evolutions`).
 
 **Pokédex** (onglet à côté des quiz, `app/pokemon/pokedex.py`) : tableau de tous les Pokémon importés, trié en cliquant
-sur un en-tête, une couleur par type 1. « Évolution 1 » et « Évolution 2 » décrivent la lignée (base → 2e stade →
+sur un en-tête, une couleur par type 1. Filtres par génération, type (1 ou 2) et statut : plusieurs choix possibles
+dans chacun, et ils se cumulent ; **Réinitialiser** efface filtres et tri. « Évolution 1 » et « Évolution 2 » décrivent la lignée (base → 2e stade →
 3e stade). Le statut (starter, légendaire, fabuleux…) vient du numéro du Pokédex, sans import. Les niveaux et les pierres
 précises demandent un import `--evolutions` postérieur à l'ajout du tableau.
 
