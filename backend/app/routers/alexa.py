@@ -17,6 +17,7 @@ from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_http_client, get_now
 from app.dictation import default_end
+from app.media import voice
 from app.routers import calendar
 
 log = logging.getLogger(__name__)
@@ -71,11 +72,19 @@ def receive(
         "DernierMatchEquipeIntent": [foot_last, tennis_last],
         "ProchainMatchEquipeIntent": [foot_next, tennis_next],
     }
-    questions = [
+    me = (session, client, settings, settings.alexa_person_id, now)
+    others = [
+        alexa.TitleHandler(
+            {
+                "MarquerFilmVuIntent": partial(voice.mark_film_seen, *me),
+                "AjouterFilmAVoirIntent": partial(voice.add_to_watch, *me, "FILM"),
+                "AjouterSerieAVoirIntent": partial(voice.add_to_watch, *me, "SERIE"),
+            }
+        ),
         alexa.QuestionHandler("joueur", alexa.TENNIS_EXAMPLE, player_answers),
         alexa.QuestionHandler("equipe", alexa.FOOT_EXAMPLE, team_answers),
     ]
-    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, add_expense, questions, now)
+    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, add_expense, others, now)
     try:
         return handler.verify_request_and_dispatch(dict(request.headers), body.decode("utf-8"))
     except Exception as e:

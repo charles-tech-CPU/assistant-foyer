@@ -1,7 +1,7 @@
 """
-Skill Alexa "assistant maison" : evenements, depenses et resultats sportifs a la voix. Le SDK officiel d'Amazon
-verifie la requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille vers les
-reponses ci-dessous.
+Skill Alexa "assistant maison" : evenements, depenses, films et series, resultats sportifs a la voix.
+Le SDK officiel d'Amazon verifie la requete (signature, certificat, horodatage, identifiant du skill) puis l'aiguille
+vers les reponses ci-dessous.
 """
 
 import logging
@@ -25,6 +25,8 @@ from cryptography.x509.verification import PolicyBuilder, Store
 
 from app.budget import NotConfirmed, UnknownCategory
 from app.dictation import plain
+from app.media.library import SOURCE_ERRORS
+from app.media.tmdb import NotConfiguredError
 from app.sources import day_label, day_month
 
 log = logging.getLogger(__name__)
@@ -77,11 +79,13 @@ VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
 EXAMPLE = "ajoute dentiste vendredi à 14 heures"
 TENNIS_EXAMPLE = "quel est le prochain match de Sinner"
 FOOT_EXAMPLE = "quel a été le dernier match de Lyon"
+FILM_EXAMPLE = "ajoute le film Dune à voir"
 EXPENSE_EXAMPLE = "enregistre une dépense de 20 euros pour loisirs sur Amazon"
 HELP = (
-    "Je peux ajouter un évènement au calendrier, enregistrer une dépense, ou donner le dernier ou le prochain "
+    "Je peux ajouter un évènement au calendrier, enregistrer une dépense, noter un film ou une série, "
+    "ou donner le dernier ou le prochain "
     f"match d'un joueur de tennis ou d'une équipe de foot. Dites par exemple : {EXAMPLE}, "
-    f"ou : {EXPENSE_EXAMPLE}, ou : {TENNIS_EXAMPLE}."
+    f"ou : {EXPENSE_EXAMPLE}, ou : {FILM_EXAMPLE}, ou : {TENNIS_EXAMPLE}."
 )
 
 # Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
@@ -235,6 +239,27 @@ class AddExpenseHandler(AbstractRequestHandler):
         return _say(handler_input, f"J'ai ajouté une dépense de {euros} pour {name}, sur {source}.")
 
 
+class TitleHandler(AbstractRequestHandler):
+    """Liste films et series (slot "titre") : chaque intent a son action, qui renvoie la phrase a dire."""
+
+    def __init__(self, actions: dict[str, Callable[[str], str]]):
+        self._actions = actions
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return any(is_intent_name(name)(handler_input) for name in self._actions)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        said = _slots(handler_input).get("titre", "")
+        if not said:
+            text = f"Je n'ai pas compris le titre. Redites tout, par exemple : {FILM_EXAMPLE}."
+            return _ask(handler_input, text, FILM_EXAMPLE)
+        try:
+            return _say(handler_input, self._actions[handler_input.request_envelope.request.intent.name](said))
+        except (*SOURCE_ERRORS, NotConfiguredError) as e:
+            log.warning("Alexa : fiches TMDB indisponibles (%s : %s)", type(e).__name__, e)
+            return _say(handler_input, "La recherche de films et de séries ne répond pas. Réessayez plus tard.")
+
+
 class QuestionHandler(AbstractRequestHandler):
     """
     Questions sur un nom (slot "joueur" ou "equipe"). Les phrases etant les memes pour le tennis et le foot, Alexa
@@ -311,7 +336,7 @@ class ErrorHandler(AbstractExceptionHandler):
     def handle(self, handler_input: HandlerInput, exception: Exception) -> Response:
         log.error("Alexa : erreur pendant la reponse", exc_info=exception)
         return _say(
-            handler_input, "Désolé, il y a eu un problème. Vérifiez le calendrier ou le budget avant de recommencer."
+            handler_input, "Désolé, il y a eu un problème. Vérifiez ce qui a été enregistré avant de recommencer."
         )
 
 
@@ -320,7 +345,7 @@ def build_handler(
     signature: AbstractVerifier,
     add_event: AddEvent,
     add_expense: AddExpense,
-    questions: list[QuestionHandler],
+    others: list[AbstractRequestHandler],
     now: datetime,
 ) -> WebserviceSkillHandler:
     builder = SkillBuilder()
@@ -328,7 +353,7 @@ def build_handler(
     handlers = (
         AddEventHandler(add_event, now.date()),
         AddExpenseHandler(add_expense),
-        *questions,
+        *others,
         HelpHandler(),
         StopHandler(),
         SessionEndedHandler(),

@@ -48,6 +48,11 @@ libellé de la ligne. La catégorie est cherchée parmi les dépenses de budget-
 ou saisi dans la console) ; si elle est inconnue, rien n'est enregistré et Alexa cite
 celles qui existent.
 
+`MarquerFilmVuIntent`, `AjouterFilmAVoirIntent` et `AjouterSerieAVoirIntent` (`app/media/voice.py`, slot `titre` en
+`AMAZON.SearchQuery`) changent la liste d'une seule personne (`ALEXA_PERSON_ID`). Le titre est cherché chez TMDB ; on garde
+le nom le plus proche au son et, à égalité, le plus connu, sinon un titre du catalogue au nom proche. Un film déjà vu
+redevient « à voir » si on le demande ; une série déjà dans la liste n'est pas touchée (état calculé).
+
 Deux autres intents interrogent tennis-results (`app/tennis.py`), avec un slot `joueur` (`AMAZON.SearchQuery`) :
 `DernierMatchJoueurIntent` (tour, tournoi, surface, catégorie, adversaire, score, vainqueur) et
 `ProchainMatchJoueurIntent` (adversaire et son statut dans le tableau, ou ce qui manque pour le connaître). Le nom est
@@ -343,6 +348,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `CALENDAR_URL`, `CAMERA_URL`, `FOOTBALL_URL`, `TENNIS_URL`, `LOL_URL` | `http://localhost:808x` | API des autres applis (en prod : adresses du réseau Docker) |
 | `RECIPES_URL`, `RECIPES_APP_URL` | `http://localhost:8085`, `https://serveur-foyer.tail0af124.ts.net:8287` | API de recettes-frigo (Surprise-moi) et adresse de l'appli (liens vers les recettes) |
 | `BUDGET_URL` | (vide) | API de budget-foyer (ex. `http://localhost:8083`) ; vide = pas de section Budget dans le brief |
+| `ALEXA_PERSON_ID` | `1` | personne (id de calendrier-foyer) dont Alexa change la liste films et séries |
 | `BUDGET_MONTHLY_CAP` | `3000` | plafond des dépenses du mois en euros, toutes catégories confondues (hors épargne) ; `0` = pas de plafond |
 | `BRIEF_TIME` | `05:45` | heure de préparation du brief |
 | `SPORT_WEEKDAY_TIME`, `SPORT_WEEKEND_LABEL` | `18:30`, `le matin` | règle du sport |

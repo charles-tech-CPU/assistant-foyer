@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     gmail_auto_confidence_new_label: int = 90
 
     # Skill Alexa "assistant maison" (ajout au calendrier a la voix) : les requetes d'un autre skill sont refusees.
+    # Personne (id de calendrier-foyer) dont Alexa change la liste films et series : la voix n'est pas reconnue.
+    alexa_person_id: int = 1
     alexa_skill_id: str = "amzn1.ask.skill.f9a94c3d-df80-4cd1-ae7a-55758f5e61de"
 
     @property

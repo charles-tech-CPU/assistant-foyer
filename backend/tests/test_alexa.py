@@ -13,9 +13,11 @@ from ask_sdk_webservice_support import verifier as sdk
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from sqlalchemy import select
 
 from app import alexa
 from app.dictation import default_end
+from app.models import PersonTitle, Title
 from app.routers.alexa import get_signature_verifier
 from tests.conftest import CAL, FOOT, TENNIS
 
@@ -346,6 +348,94 @@ def test_budget_en_panne(ask, budget):
     assert "Vérifiez si elle y est avant de recommencer" in speech(expense(ask))
     budget.categories.respond(503)
     assert "je n'ai pas enregistré la dépense" in speech(expense(ask))
+
+
+# ----- Films et series (TMDB) -----
+
+SEARCH = "https://api.themoviedb.org/3/search"
+ME, WIFE = 1, 3
+
+
+@pytest.fixture
+def tmdb(mock_http, settings):
+    """Recherche TMDB : tout renvoie `found` ; les fiches reprennent le resultat."""
+    settings.tmdb_api_key, settings.alexa_person_id = "cle", ME
+
+    def setup(kind: str, *found: dict):
+        word = "movie" if kind == "FILM" else "tv"
+        name = "title" if kind == "FILM" else "name"
+        rows = [{name: n, "id": i, "vote_count": votes} for i, (n, votes) in enumerate(found, start=1)]
+        for row in rows:
+            mock_http.get(f"https://api.themoviedb.org/3/{word}/{row['id']}").respond(json=row)
+        return mock_http.get(f"{SEARCH}/{word}").respond(json={"results": rows})
+
+    return setup
+
+
+def status(session, name: str, person: int = ME) -> str | None:
+    query = select(PersonTitle.status).join(Title, Title.id == PersonTitle.title_id)
+    return session.scalars(query.where(Title.name == name, PersonTitle.person_id == person)).first()
+
+
+def test_film_vu_puis_a_voir(ask, session, tmdb):
+    tmdb("FILM", ("Deadpool", 900), ("Deadpool 2", 500))
+    assert "J'ai marqué Deadpool 2 comme vu." in speech(ask("MarquerFilmVuIntent", titre="deadpool deux"))
+    assert (status(session, "Deadpool 2"), status(session, "Deadpool 2", WIFE)) == ("VU", None)
+    assert "Deadpool 2 est déjà marqué comme vu." in speech(ask("MarquerFilmVuIntent", titre="deadpool 2"))
+    assert "je l'ai remis à voir" in speech(ask("AjouterFilmAVoirIntent", titre="deadpool 2"))
+    assert "est déjà dans les films à voir" in speech(ask("AjouterFilmAVoirIntent", titre="deadpool 2"))
+    session.expire_all()
+    assert status(session, "Deadpool 2") == "A_VOIR"
+
+
+def test_serie_a_voir(ask, session, tmdb):
+    tmdb("SERIE", ("Dark Shadows", 900), ("Dark", 500), ("Dark", 20))
+    assert "J'ai ajouté la série Dark à voir plus tard." in speech(ask("AjouterSerieAVoirIntent", titre="dark"))
+    assert status(session, "Dark") == "A_VOIR"
+    again = speech(ask("AjouterSerieAVoirIntent", titre="dark"))
+    assert "La série Dark est déjà dans les séries à voir, je n'ai rien changé." in again
+    session.scalars(select(PersonTitle)).one().abandoned = True
+    session.commit()
+    assert "dans les séries abandonnées" in speech(ask("AjouterSerieAVoirIntent", titre="dark"))
+
+
+@pytest.mark.parametrize(
+    ("said", "found", "chosen"),
+    [
+        ("dune", [("Dune : Troisième partie", 5), ("Dune", 900), ("Dune", 50)], "Dune"),  # nom exact d'abord
+        ("intouchable", [("L'intouchable", 5), ("Intouchables", 900)], "Intouchables"),  # le plus connu
+        ("interstelare", [("Autre", 999), ("Interstellar", 1)], "Interstellar"),  # petite faute
+        ("harry potter 3", [("Le Prisonnier", 800), ("La Coupe", 900)], "Le Prisonnier"),  # ordre de TMDB
+        ("la reine des neiges 2", [("Snow Queen", 9), ("La Reine II", 900)], "La Reine II"),  # bien plus connu
+    ],
+)
+def test_choix_du_titre(ask, session, tmdb, said, found, chosen):
+    tmdb("FILM", *found)
+    assert f"J'ai ajouté le film {chosen} à voir plus tard." in speech(ask("AjouterFilmAVoirIntent", titre=said))
+
+
+def test_titre_du_catalogue_ou_introuvable(ask, session, tmdb):
+    tmdb("SERIE", ("Game of Thrones", 900))
+    ask("AjouterSerieAVoirIntent", titre="game of thrones")
+    tmdb("SERIE")  # TMDB ne trouve rien avec une faute : le catalogue du foyer, lui, connait le titre
+    assert "La série Game of Thrones est déjà" in speech(ask("AjouterSerieAVoirIntent", titre="games of thrones"))
+    tmdb("FILM")
+    for intent in ("MarquerFilmVuIntent", "AjouterFilmAVoirIntent"):
+        assert "aucun film qui s'appelle blablabla" in speech(ask(intent, titre="blablabla"))
+    tmdb("FILM", ("Deadpool 2", 9))
+    ask("MarquerFilmVuIntent", titre="deadpool 2")
+    tmdb("FILM")
+    assert "Je n'ai trouvé aucun film" in speech(ask("MarquerFilmVuIntent", titre="deadpool 3"))
+
+
+def test_titre_incompris_ou_tmdb_en_panne(ask, tmdb, mock_http, settings):
+    response = ask("MarquerFilmVuIntent", titre=None)
+    assert "Je n'ai pas compris le titre" in speech(response)
+    assert response["shouldEndSession"] is False
+    mock_http.get(f"{SEARCH}/movie").mock(side_effect=httpx.ReadTimeout("trop long"))
+    assert "ne répond pas" in speech(ask("MarquerFilmVuIntent", titre="dune"))
+    settings.tmdb_api_key = ""
+    assert "ne répond pas" in speech(ask("MarquerFilmVuIntent", titre="dune"))
 
 
 def test_intents_standards(ask):
