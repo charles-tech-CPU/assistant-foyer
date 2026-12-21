@@ -5,13 +5,14 @@ que les requetes signees par Amazon pour ce skill.
 
 import logging
 from datetime import date, datetime, time
+from functools import partial
 from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import alexa
+from app import alexa, tennis
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import get_http_client, get_now
@@ -21,8 +22,8 @@ from app.routers import calendar
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["alexa"])
 
-# Alexa abandonne au bout de 8 s : mieux vaut annoncer avant que le calendrier ne repond pas.
-CALENDAR_TIMEOUT_SECONDS = 3.0
+# Alexa abandonne au bout de 8 s : mieux vaut annoncer avant que l'appli interrogee ne repond pas.
+APP_TIMEOUT_SECONDS = 3.0
 
 
 async def raw_body(request: Request) -> bytes:
@@ -44,7 +45,7 @@ def receive(
     settings: Annotated[Settings, Depends(get_settings)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> dict:
-    client.timeout = CALENDAR_TIMEOUT_SECONDS
+    client.timeout = APP_TIMEOUT_SECONDS
 
     def add_event(title: str, day: date, start: time | None, yearly: bool) -> bool:
         # Sans personne : evenement de toute la famille.
@@ -57,7 +58,11 @@ def receive(
             return False
         return True
 
-    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, now)
+    player_answers = {
+        "DernierMatchJoueurIntent": partial(tennis.last_match, client, settings.tennis_url),
+        "ProchainMatchJoueurIntent": partial(tennis.next_match, client, settings.tennis_url),
+    }
+    handler = alexa.build_handler(settings.alexa_skill_id, signature, add_event, player_answers, now)
     try:
         return handler.verify_request_and_dispatch(dict(request.headers), body.decode("utf-8"))
     except Exception as e:

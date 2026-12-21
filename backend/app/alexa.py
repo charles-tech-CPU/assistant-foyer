@@ -12,6 +12,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import certifi
+import httpx
 from ask_sdk_core.dispatch_components import AbstractExceptionHandler, AbstractRequestHandler
 from ask_sdk_core.handler_input import HandlerInput
 from ask_sdk_core.skill_builder import SkillBuilder
@@ -71,10 +72,16 @@ class SignatureVerifier(RequestVerifier):
 VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
 
 EXAMPLE = "ajoute dentiste vendredi à 14 heures"
-HELP = f"Je peux ajouter un évènement au calendrier. Dites par exemple : {EXAMPLE}."
+TENNIS_EXAMPLE = "quel est le prochain match de Sinner"
+HELP = (
+    "Je peux ajouter un évènement au calendrier, ou donner le dernier ou le prochain match d'un joueur de tennis. "
+    f"Dites par exemple : {EXAMPLE}, ou : {TENNIS_EXAMPLE}."
+)
 
 # Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
 AddEvent = Callable[[str, date, time | None, bool], bool]
+# Phrase a dire pour le nom de joueur entendu ; httpx.HTTPError si tennis-results ne repond pas.
+PlayerAnswer = Callable[[str], str]
 
 
 def parse_date(value: str | None) -> date | None:
@@ -124,9 +131,15 @@ def _say(handler_input: HandlerInput, text: str) -> Response:
     return handler_input.response_builder.speak(escape(text)).set_should_end_session(True).response
 
 
-def _ask(handler_input: HandlerInput, text: str) -> Response:
+def _ask(handler_input: HandlerInput, text: str, example: str = EXAMPLE) -> Response:
     """Repond et laisse le micro ouvert pour que la personne reformule."""
-    return handler_input.response_builder.speak(escape(text)).ask(escape(f"Dites par exemple : {EXAMPLE}.")).response
+    return handler_input.response_builder.speak(escape(text)).ask(escape(f"Dites par exemple : {example}.")).response
+
+
+def _slots(handler_input: HandlerInput) -> dict[str, str]:
+    """Valeur de chaque slot ; "?" (envoye par Alexa quand elle n'a pas compris) devient vide."""
+    slots = handler_input.request_envelope.request.intent.slots or {}
+    return {name: (slot.value or "").strip(" ?") for name, slot in slots.items()}
 
 
 class AddEventHandler(AbstractRequestHandler):
@@ -139,8 +152,7 @@ class AddEventHandler(AbstractRequestHandler):
 
     def handle(self, handler_input: HandlerInput) -> Response:
         slots = handler_input.request_envelope.request.intent.slots or {}
-        # "?" : valeur envoyee par Alexa quand elle n'a pas compris le slot.
-        values = {name: (slot.value or "").strip(" ?") for name, slot in slots.items()}
+        values = _slots(handler_input)
         title = values.get("titre", "")
         day = parse_date(values.get("date"))
         spoken_hour = slots["heure"].value if "heure" in slots else None
@@ -164,6 +176,27 @@ class AddEventHandler(AbstractRequestHandler):
         else:
             when = f"{spoken_day(day, self._today)} à {spoken_time(start)}"
         return _say(handler_input, f"J'ai ajouté {title} {when}.")
+
+
+class PlayerHandler(AbstractRequestHandler):
+    """Question sur un joueur de tennis (slot "joueur") : l'intent choisit la reponse."""
+
+    def __init__(self, answers: dict[str, PlayerAnswer]):
+        self._answers = answers
+
+    def can_handle(self, handler_input: HandlerInput) -> bool:
+        return any(is_intent_name(name)(handler_input) for name in self._answers)
+
+    def handle(self, handler_input: HandlerInput) -> Response:
+        said = _slots(handler_input).get("joueur", "")
+        if not said:
+            return _ask(handler_input, "Je n'ai pas compris le nom du joueur.", TENNIS_EXAMPLE)
+        try:
+            text = self._answers[handler_input.request_envelope.request.intent.name](said)
+        except httpx.HTTPError as e:
+            log.warning("Alexa : tennis-results indisponible (%s : %s)", type(e).__name__, e)
+            text = "Les résultats de tennis ne répondent pas pour le moment. Réessayez plus tard."
+        return _say(handler_input, text)
 
 
 class HelpHandler(AbstractRequestHandler):
@@ -208,11 +241,22 @@ class ErrorHandler(AbstractExceptionHandler):
 
 
 def build_handler(
-    skill_id: str, signature: AbstractVerifier, add_event: AddEvent, now: datetime
+    skill_id: str,
+    signature: AbstractVerifier,
+    add_event: AddEvent,
+    player_answers: dict[str, PlayerAnswer],
+    now: datetime,
 ) -> WebserviceSkillHandler:
     builder = SkillBuilder()
     builder.skill_id = skill_id
-    for handler in (AddEventHandler(add_event, now.date()), HelpHandler(), StopHandler(), SessionEndedHandler()):
+    handlers = (
+        AddEventHandler(add_event, now.date()),
+        PlayerHandler(player_answers),
+        HelpHandler(),
+        StopHandler(),
+        SessionEndedHandler(),
+    )
+    for handler in handlers:
         builder.add_request_handler(handler)
     builder.add_exception_handler(ErrorHandler())
     # La signature EST verifiee, par le verificateur du SDK recu en parametre : il est partage entre les requetes

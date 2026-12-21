@@ -41,6 +41,12 @@ dans calendrier-foyer, pour toute la famille (une heure), puis met à jour l'age
 Un titre contenant « anniversaire » est toujours en journée entière, répété tous les ans. Titre, jour ou heure
 incompris (« la semaine prochaine ») : Alexa demande de reformuler.
 
+Deux autres intents interrogent tennis-results (`app/tennis.py`), avec un slot `joueur` (`AMAZON.SearchQuery`) :
+`DernierMatchJoueurIntent` (tour, tournoi, surface, catégorie, adversaire, score, vainqueur) et
+`ProchainMatchJoueurIntent` (adversaire et son statut dans le tableau, ou ce qui manque pour le connaître). Le nom est
+reconnu sans accents ni majuscules, au son (« Djokovitch ») et avec une petite faute ; plusieurs joueurs du même nom :
+le favori, sinon Alexa demande le prénom. Les rencontres par équipes (Coupe Davis, United Cup) ne sont pas lues.
+
 Le SDK officiel d'Amazon (`ask-sdk-webservice-support`) vérifie signature, certificat et horodatage, et le skill doit
 être `ALEXA_SKILL_ID` ; toute autre requête reçoit une erreur 400.
 

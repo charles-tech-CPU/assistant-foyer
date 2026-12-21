@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from app import alexa
 from app.dictation import default_end
 from app.routers.alexa import get_signature_verifier
-from tests.conftest import CAL
+from tests.conftest import CAL, TENNIS
 
 CERT_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert-test.pem"
 
@@ -188,6 +188,22 @@ def test_demande_de_reformuler(signed, created, slots, missing):
 def test_calendrier_en_panne(signed, mock_http):
     mock_http.post(f"{CAL}/api/events").respond(500)
     assert "Le calendrier ne répond pas" in speech(signed(event()).json()["response"])
+
+
+def test_question_tennis(ask, mock_http):
+    mock_http.get(f"{TENNIS}/api/players").respond(json=[{"id": 1, "lastName": "SINNER", "firstName": "JANNIK"}])
+    mock_http.get(f"{TENNIS}/api/players/1/profile").respond(json={"player": {"id": 1}, "tournaments": []})
+    for intent, expected in (
+        ("DernierMatchJoueurIntent", "aucun match joué enregistré pour Jannik Sinner"),
+        ("ProchainMatchJoueurIntent", "Je ne connais pas encore le prochain match de Jannik Sinner"),
+    ):
+        assert expected in speech(ask(intent, joueur="sinner"))
+    assert "Zidane &amp; co ne fait pas partie" in speech(ask("DernierMatchJoueurIntent", joueur="Zidane & co"))
+    response = ask("DernierMatchJoueurIntent", joueur=None)
+    assert "Je n'ai pas compris le nom du joueur" in speech(response)
+    assert response["shouldEndSession"] is False
+    mock_http.get(f"{TENNIS}/api/players").respond(503)
+    assert "ne répondent pas" in speech(ask("ProchainMatchJoueurIntent", joueur="sinner"))
 
 
 def test_intents_standards(ask):
