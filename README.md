@@ -48,7 +48,7 @@ libellé de la ligne. La catégorie est cherchée parmi les dépenses de budget-
 ou saisi dans la console) ; si elle est inconnue, rien n'est enregistré et Alexa cite
 celles qui existent.
 
-`MarquerFilmVuIntent`, `AjouterFilmAVoirIntent` et `AjouterSerieAVoirIntent` (`app/media/voice.py`, slot `titre` en
+`MarquerFilmVuIntent`, `AjouterFilmAVoirIntent` et `AjouterSerieAVoirIntent` (`app/media/voice.py`, slot `titreMedia` en
 `AMAZON.SearchQuery`) changent la liste d'une seule personne (`ALEXA_PERSON_ID`). Le titre est cherché chez TMDB ; on garde
 le nom le plus proche au son et, à égalité, le plus connu, sinon un titre du catalogue au nom proche. Un film déjà vu
 redevient « à voir » si on le demande ; une série déjà dans la liste n'est pas touchée (état calculé).

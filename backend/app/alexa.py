@@ -240,7 +240,7 @@ class AddExpenseHandler(AbstractRequestHandler):
 
 
 class TitleHandler(AbstractRequestHandler):
-    """Liste films et series (slot "titre") : chaque intent a son action, qui renvoie la phrase a dire."""
+    """Liste films et series (slot "titreMedia") : chaque intent a son action, qui renvoie la phrase a dire."""
 
     def __init__(self, actions: dict[str, Callable[[str], str]]):
         self._actions = actions
@@ -249,7 +249,7 @@ class TitleHandler(AbstractRequestHandler):
         return any(is_intent_name(name)(handler_input) for name in self._actions)
 
     def handle(self, handler_input: HandlerInput) -> Response:
-        said = _slots(handler_input).get("titre", "")
+        said = _slots(handler_input).get("titreMedia", "")
         if not said:
             text = f"Je n'ai pas compris le titre. Redites tout, par exemple : {FILM_EXAMPLE}."
             return _ask(handler_input, text, FILM_EXAMPLE)

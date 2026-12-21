@@ -379,24 +379,24 @@ def status(session, name: str, person: int = ME) -> str | None:
 
 def test_film_vu_puis_a_voir(ask, session, tmdb):
     tmdb("FILM", ("Deadpool", 900), ("Deadpool 2", 500))
-    assert "J'ai marqué Deadpool 2 comme vu." in speech(ask("MarquerFilmVuIntent", titre="deadpool deux"))
+    assert "J'ai marqué Deadpool 2 comme vu." in speech(ask("MarquerFilmVuIntent", titreMedia="deadpool deux"))
     assert (status(session, "Deadpool 2"), status(session, "Deadpool 2", WIFE)) == ("VU", None)
-    assert "Deadpool 2 est déjà marqué comme vu." in speech(ask("MarquerFilmVuIntent", titre="deadpool 2"))
-    assert "je l'ai remis à voir" in speech(ask("AjouterFilmAVoirIntent", titre="deadpool 2"))
-    assert "est déjà dans les films à voir" in speech(ask("AjouterFilmAVoirIntent", titre="deadpool 2"))
+    assert "Deadpool 2 est déjà marqué comme vu." in speech(ask("MarquerFilmVuIntent", titreMedia="deadpool 2"))
+    assert "je l'ai remis à voir" in speech(ask("AjouterFilmAVoirIntent", titreMedia="deadpool 2"))
+    assert "est déjà dans les films à voir" in speech(ask("AjouterFilmAVoirIntent", titreMedia="deadpool 2"))
     session.expire_all()
     assert status(session, "Deadpool 2") == "A_VOIR"
 
 
 def test_serie_a_voir(ask, session, tmdb):
     tmdb("SERIE", ("Dark Shadows", 900), ("Dark", 500), ("Dark", 20))
-    assert "J'ai ajouté la série Dark à voir plus tard." in speech(ask("AjouterSerieAVoirIntent", titre="dark"))
+    assert "J'ai ajouté la série Dark à voir plus tard." in speech(ask("AjouterSerieAVoirIntent", titreMedia="dark"))
     assert status(session, "Dark") == "A_VOIR"
-    again = speech(ask("AjouterSerieAVoirIntent", titre="dark"))
+    again = speech(ask("AjouterSerieAVoirIntent", titreMedia="dark"))
     assert "La série Dark est déjà dans les séries à voir, je n'ai rien changé." in again
     session.scalars(select(PersonTitle)).one().abandoned = True
     session.commit()
-    assert "dans les séries abandonnées" in speech(ask("AjouterSerieAVoirIntent", titre="dark"))
+    assert "dans les séries abandonnées" in speech(ask("AjouterSerieAVoirIntent", titreMedia="dark"))
 
 
 @pytest.mark.parametrize(
@@ -411,31 +411,31 @@ def test_serie_a_voir(ask, session, tmdb):
 )
 def test_choix_du_titre(ask, session, tmdb, said, found, chosen):
     tmdb("FILM", *found)
-    assert f"J'ai ajouté le film {chosen} à voir plus tard." in speech(ask("AjouterFilmAVoirIntent", titre=said))
+    assert f"J'ai ajouté le film {chosen} à voir plus tard." in speech(ask("AjouterFilmAVoirIntent", titreMedia=said))
 
 
 def test_titre_du_catalogue_ou_introuvable(ask, session, tmdb):
     tmdb("SERIE", ("Game of Thrones", 900))
-    ask("AjouterSerieAVoirIntent", titre="game of thrones")
+    ask("AjouterSerieAVoirIntent", titreMedia="game of thrones")
     tmdb("SERIE")  # TMDB ne trouve rien avec une faute : le catalogue du foyer, lui, connait le titre
-    assert "La série Game of Thrones est déjà" in speech(ask("AjouterSerieAVoirIntent", titre="games of thrones"))
+    assert "La série Game of Thrones est déjà" in speech(ask("AjouterSerieAVoirIntent", titreMedia="games of thrones"))
     tmdb("FILM")
     for intent in ("MarquerFilmVuIntent", "AjouterFilmAVoirIntent"):
-        assert "aucun film qui s'appelle blablabla" in speech(ask(intent, titre="blablabla"))
+        assert "aucun film qui s'appelle blablabla" in speech(ask(intent, titreMedia="blablabla"))
     tmdb("FILM", ("Deadpool 2", 9))
-    ask("MarquerFilmVuIntent", titre="deadpool 2")
+    ask("MarquerFilmVuIntent", titreMedia="deadpool 2")
     tmdb("FILM")
-    assert "Je n'ai trouvé aucun film" in speech(ask("MarquerFilmVuIntent", titre="deadpool 3"))
+    assert "Je n'ai trouvé aucun film" in speech(ask("MarquerFilmVuIntent", titreMedia="deadpool 3"))
 
 
 def test_titre_incompris_ou_tmdb_en_panne(ask, tmdb, mock_http, settings):
-    response = ask("MarquerFilmVuIntent", titre=None)
+    response = ask("MarquerFilmVuIntent", titreMedia=None)
     assert "Je n'ai pas compris le titre" in speech(response)
     assert response["shouldEndSession"] is False
     mock_http.get(f"{SEARCH}/movie").mock(side_effect=httpx.ReadTimeout("trop long"))
-    assert "ne répond pas" in speech(ask("MarquerFilmVuIntent", titre="dune"))
+    assert "ne répond pas" in speech(ask("MarquerFilmVuIntent", titreMedia="dune"))
     settings.tmdb_api_key = ""
-    assert "ne répond pas" in speech(ask("MarquerFilmVuIntent", titre="dune"))
+    assert "ne répond pas" in speech(ask("MarquerFilmVuIntent", titreMedia="dune"))
 
 
 def test_intents_standards(ask):
