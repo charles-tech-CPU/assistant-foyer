@@ -73,8 +73,8 @@ VAGUE_TIMES = {"MO": time(9), "AF": time(14), "EV": time(19), "NI": time(21)}
 EXAMPLE = "ajoute dentiste vendredi à 14 heures"
 HELP = f"Je peux ajouter un évènement au calendrier. Dites par exemple : {EXAMPLE}."
 
-# Ajoute (titre, jour, heure, tous les ans) au calendrier ; False si le calendrier ne repond pas.
-AddEvent = Callable[[str, date, time, bool], bool]
+# Ajoute (titre, jour, heure ou None = journee entiere, tous les ans) ; False si le calendrier ne repond pas.
+AddEvent = Callable[[str, date, time | None, bool], bool]
 
 
 def parse_date(value: str | None) -> date | None:
@@ -143,19 +143,24 @@ class AddEventHandler(AbstractRequestHandler):
         values = {name: (slot.value or "").strip(" ?") for name, slot in slots.items()}
         title = values.get("titre", "")
         day = parse_date(values.get("date"))
+        spoken_hour = slots["heure"].value if "heure" in slots else None
         start = parse_time(values.get("heure"))
         if not title:
             return _ask(handler_input, f"Je n'ai pas compris le titre. Redites tout, par exemple : {EXAMPLE}.")
         if day is None:
             return _ask(handler_input, f"Je n'ai pas compris le jour. Redites tout, par exemple : {EXAMPLE}.")
-        if start is None:
+        yearly = "anniversaire" in plain(title)
+        if yearly:
+            start = None  # un anniversaire dure toujours la journee entiere, meme si une heure est dite
+        elif start is None and spoken_hour:  # une heure a ete dite, mais pas comprise
             return _ask(handler_input, f"Je n'ai pas compris l'heure. Redites tout, par exemple : {EXAMPLE}.")
         title = title[:1].upper() + title[1:200]
-        yearly = "anniversaire" in plain(title)
         if not self._add_event(title, day, start, yearly):
             return _say(handler_input, f"Le calendrier ne répond pas, je n'ai pas pu ajouter {title}.")
         if yearly:
-            when = f"{spoken_yearly_day(day)} à {spoken_time(start)}, tous les ans"
+            when = f"{spoken_yearly_day(day)}, tous les ans"
+        elif start is None:
+            when = f"{spoken_day(day, self._today)}, toute la journée"
         else:
             when = f"{spoken_day(day, self._today)} à {spoken_time(start)}"
         return _say(handler_input, f"J'ai ajouté {title} {when}.")

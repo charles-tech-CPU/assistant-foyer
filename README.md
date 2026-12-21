@@ -36,10 +36,10 @@ composant (`VoiceInput.vue`, bouton 🎙️) sert à deux endroits :
 ### Alexa (skill « assistant maison »)
 
 `POST /api/alexa` reçoit l'intent `AjouterEvenementIntent` (slots `titre`, `date`, `heure`) et ajoute l'évènement
-dans calendrier-foyer, pour toute la famille, durée une heure, puis met à jour l'agenda du brief. Moment vague : matin
-9h, après-midi 14h, soir 19h, nuit 21h (l'heure retenue est annoncée). Un titre contenant « anniversaire » est répété
-tous les ans. Titre, jour ou heure incompris (« la semaine
-prochaine ») : Alexa demande de reformuler.
+dans calendrier-foyer, pour toute la famille (une heure), puis met à jour l'agenda du brief. Moment vague : matin
+9h, après-midi 14h, soir 19h, nuit 21h (l'heure retenue est annoncée). Sans heure : journée entière.
+Un titre contenant « anniversaire » est toujours en journée entière, répété tous les ans. Titre, jour ou heure
+incompris (« la semaine prochaine ») : Alexa demande de reformuler.
 
 Le SDK officiel d'Amazon (`ask-sdk-webservice-support`) vérifie signature, certificat et horodatage, et le skill doit
 être `ALEXA_SKILL_ID` ; toute autre requête reçoit une erreur 400.

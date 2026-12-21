@@ -46,9 +46,11 @@ def receive(
 ) -> dict:
     client.timeout = CALENDAR_TIMEOUT_SECONDS
 
-    def add_event(title: str, day: date, start: time, yearly: bool) -> bool:
+    def add_event(title: str, day: date, start: time | None, yearly: bool) -> bool:
         # Sans personne : evenement de toute la famille.
-        event = calendar.EventIn(title=title, date=day, startTime=start, endTime=default_end(start), yearly=yearly)
+        event = calendar.EventIn(
+            title=title, date=day, startTime=start, endTime=default_end(start) if start else None, yearly=yearly
+        )
         try:
             calendar.add_event(event, session, client, settings, now)
         except HTTPException:

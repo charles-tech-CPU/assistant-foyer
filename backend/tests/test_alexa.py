@@ -152,11 +152,20 @@ def test_moment_vague_et_titre_avec_caracteres_speciaux(signed, created):
     assert created[0]["startTime"] == "19:00:00"
 
 
+@pytest.mark.parametrize("hour", ["MO", None, "?"])
 @pytest.mark.parametrize("title", ["anniversaire de Paul", "ANNIVERSAIRE", "fête d'annivérsaire"])
-def test_anniversaire_tous_les_ans(signed, created, title):
-    response = signed(event(titre=title, date="2027-12-25", heure="MO")).json()["response"]
-    assert speech(response).endswith(" le 25 décembre à 9 heures, tous les ans.</speak>")
+def test_anniversaire_tous_les_ans_en_journee_entiere(signed, created, title, hour):
+    response = signed(event(titre=title, date="2027-12-25", heure=hour)).json()["response"]
+    assert speech(response).endswith(" le 25 décembre, tous les ans.</speak>")
     assert (created[0]["recurrenceFrequency"], created[0]["startDate"]) == ("YEARLY", "2027-12-25")
+    assert (created[0]["allDay"], created[0]["startTime"], created[0]["endTime"]) == (True, None, None)
+
+
+def test_sans_heure_journee_entiere(signed, created):
+    response = signed(event(heure=None)).json()["response"]
+    assert speech(response) == "<speak>J'ai ajouté Dentiste le vendredi 22 janvier, toute la journée.</speak>"
+    assert (created[0]["allDay"], created[0]["startTime"], created[0]["endTime"]) == (True, None, None)
+    assert "recurrenceFrequency" not in created[0]
 
 
 @pytest.mark.parametrize(
@@ -166,7 +175,7 @@ def test_anniversaire_tous_les_ans(signed, created, title):
         ({"titre": "?"}, "le titre"),
         ({"date": "2027-W03"}, "le jour"),
         ({"date": None}, "le jour"),
-        ({"heure": None}, "l'heure"),
+        ({"heure": "?"}, "l'heure"),
     ],
 )
 def test_demande_de_reformuler(signed, created, slots, missing):
