@@ -29,7 +29,7 @@ class StartIn(BaseModel):
     person: int
     mode: str = Field(min_length=1, max_length=20)
     generation: int | None = Field(default=None, ge=1, le=20)
-    type: str | None = Field(default=None, max_length=20)  # "Cite un type" : type impose (sinon au hasard)
+    type: str | None = Field(default=None, max_length=20)  # "Tout un type" : type choisi (sinon au hasard)
 
 
 class AnswerIn(BaseModel):

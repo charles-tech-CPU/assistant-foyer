@@ -50,7 +50,7 @@ HINTS = {
     "size": "Taille et poids",
 }
 HINT_COST = 1
-CITE_SECONDS = 90
+# Plus aucun mode n'est chronometre ; le delai ne sert plus qu'a clore les anciennes parties qui en avaient un.
 CITE_GRACE_SECONDS = 5  # latence entre l'ecran et le serveur
 MAX_TYPO_FREE_LENGTH = 4  # en dessous de 5 lettres, pas de faute toleree
 # "Devine-le" : essais permis ; trouve au k-ieme essai = GUESS_MAX_WRONG - (k - 1) points.
@@ -86,8 +86,8 @@ MODES = {
         "hints": ["silhouette", "types", "generation"],
     },
     "citer": {
-        "label": "Cite un type",
-        "description": f"Cite un maximum de Pokémon d'un type en {CITE_SECONDS} secondes (3 erreurs maximum).",
+        "label": "Tout un type",
+        "description": "Choisis un type et cite tous ses Pokémon, toutes générations confondues, sans chrono.",
         "kind": "list",
         "hints": ["silhouette"],
     },
@@ -314,18 +314,16 @@ def _question_generation(session: Session, generation: int | None, **_) -> dict:
     return _new_state(question, answer)
 
 
-def _question_citer(session: Session, generation: int | None, now: datetime, type_: str | None = None, **_) -> dict:
+def _question_citer(session: Session, generation: int | None, type_: str | None = None, **_) -> dict:
     pool = _pool(session, generation)
     chosen = type_ if type_ in TYPES_FR else rng.choice(sorted({p.type1 for p in pool}))
     answer = [p.id for p in pool if chosen in (p.type1, p.type2)]
     where = f" de la génération {generation}" if generation else ""
     question = {
-        "prompt": f"Cite un maximum de Pokémon de type {TYPES_FR[chosen]}{where} !",
+        "prompt": f"Cite tous les Pokémon de type {TYPES_FR[chosen]}{where} !",
         "count": len(answer),
-        "seconds": CITE_SECONDS,
     }
-    deadline = (now + timedelta(seconds=CITE_SECONDS)).replace(tzinfo=None).isoformat(timespec="seconds")
-    return _new_state(question, answer, deadline=deadline, maxWrong=3)
+    return _new_state(question, answer)
 
 
 def _question_compare(session: Session, generation: int | None, **_) -> dict:

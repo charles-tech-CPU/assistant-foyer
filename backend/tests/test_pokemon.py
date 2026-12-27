@@ -1,9 +1,10 @@
+import json
 from datetime import timedelta
 
 import httpx
 import pytest
 
-from app.models import Pokemon
+from app.models import Pokemon, QuizRound
 from app.pokemon import importer, quiz
 from app.pokemon import pokedex as dex_table
 from tests.conftest import NOW
@@ -261,34 +262,30 @@ def test_toute_une_generation(client, pokedex, pick):
     assert scores(client)["generation"] == (2, 2, 2)
 
 
-def test_cite_un_type_chronometre(client, pokedex, pick, clock):
-    r = start(client, "citer", type="electric")
-    assert r["question"]["prompt"] == "Cite un maximum de Pokémon de type Électrik !"
-    assert r["question"]["count"] == 3  # Pikachu, Voltali, Pichu (toutes generations)
-    assert r["deadline"] == "2027-01-19T06:01:30"
-    answer(client, r, "Pikachu")
-    clock["now"] = NOW + timedelta(seconds=94)  # dans le delai de grace
-    r = answer(client, r, "Pichu")
-    assert len(r["found"]) == 2 and not r["finished"]
-    clock["now"] = NOW + timedelta(seconds=96)
-    r = answer(client, r, "Voltali")
-    assert r["finished"] and r["feedback"]["message"] == "Temps écoulé !"
-    assert r["points"] == 2
+def test_tout_un_type_sans_chrono(client, pokedex, pick, clock):
+    r = start(client, "citer", type="poison")
+    assert r["question"] == {"prompt": "Cite tous les Pokémon de type Poison !", "count": 5}  # type 1 ou type 2
+    assert r["deadline"] is None and r["maxWrong"] is None
+    answer(client, r, "Bulbizarre")  # Plante / Poison : le second type compte
+    clock["now"] = NOW + timedelta(hours=2)  # pas de chrono
+    for name in ("Carapuce", "Évoli", "Salamèche", "Pikachu"):  # ni de limite d'erreurs
+        r = answer(client, r, name)
+    assert not r["finished"] and r["wrong"] == 4
+    for name in ("Herbizarre", "Florizarre", "Nidoran♀", "Nidoran♂"):
+        r = answer(client, r, name)
+    assert r["finished"] and r["points"] == 5
+    assert r["feedback"]["message"] == "Tu les as tous trouvés, bravo !"
 
-    # Temps ecoule sans nouvelle reponse : la partie se termine a la lecture.
-    clock["now"] = NOW
+
+def test_ancienne_partie_chronometree_close(client, session, pokedex, pick, clock):
     r = start(client, "citer", type="electric")
+    round_ = session.get(QuizRound, r["id"])
+    state = json.loads(round_.state)
+    state["deadline"] = "2027-01-19T06:01:30"  # partie lancee avant la suppression du chrono
+    round_.state = json.dumps(state)
+    session.commit()
     clock["now"] = NOW + timedelta(minutes=5)
     assert client.get(f"/api/pokemon/rounds/{r['id']}").json()["finished"]
-
-    # 3 erreurs : fin de partie.
-    clock["now"] = NOW
-    r = start(client, "citer", type="electric")
-    answer(client, r, "Pikachu")
-    for name in ("Carapuce", "Évoli", "Salamèche"):
-        r = answer(client, r, name)
-    assert r["finished"] and r["points"] == 1
-    assert r["feedback"]["message"] == "Salamèche : non. Plus d'essai !"
 
 
 def test_duel_de_stats(client, pokedex, pick):

@@ -73,13 +73,6 @@
             <option v-for="g in pokedex.generations" :key="g" :value="g">{{ g }}</option>
           </select>
         </label>
-        <label>
-          Type (« Cite un type »)
-          <select v-model="type">
-            <option :value="null">Au hasard</option>
-            <option v-for="t in pokedex.types" :key="t.value" :value="t.value">{{ t.label }}</option>
-          </select>
-        </label>
         <span class="muted small">{{ pokedex.count }} Pokémon dans le Pokédex local.</span>
       </div>
 
@@ -132,7 +125,6 @@ const modes = ref([])
 const scores = ref({})
 const round = ref(null)
 const generation = ref(null)
-const type = ref(null)
 const busy = ref(false)
 // Classement par points, toutes personnes du foyer confondues (un mode, ou tous)
 const board = ref([])
@@ -176,7 +168,7 @@ async function loadScores() {
 }
 
 // Modes qui demandent un choix avant de commencer (la generation, ou le type), au lieu des menus generaux.
-const SETUP = { generation: 'generation' }
+const SETUP = { generation: 'generation', citer: 'type' }
 const setup = ref(null)
 const lastOptions = ref({})
 
@@ -186,7 +178,7 @@ function choose(m) {
 }
 
 async function play(mode, options = null) {
-  const chosen = options ?? { generation: generation.value, type: type.value }
+  const chosen = options ?? { generation: generation.value }
   const started = await call(
     () => api.startPokemonRound(personId.value, mode, chosen.generation ?? null, chosen.type ?? null),
     'Impossible de lancer cette partie.'

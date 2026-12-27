@@ -255,7 +255,7 @@ async function send() {
   input.value?.focus()
 }
 
-// Chrono ("Cite un type") : decompte local ; a zero, l'ecran redemande la partie (le serveur la termine).
+// Chrono (anciennes parties seulement, plus aucun mode n'en a) : decompte local ; a zero, l'ecran redemande la partie (le serveur la termine).
 const remaining = ref(null)
 let timer = null
 function tick() {
