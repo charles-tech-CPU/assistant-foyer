@@ -86,7 +86,8 @@
     </div>
 
     <!-- Reponse libre -->
-    <form v-else-if="!round.finished" class="form-row" @submit.prevent="send">
+    <!-- Liste : la saisie reste visible en haut de l'ecran pendant qu'on fait defiler la grille -->
+    <form v-else-if="!round.finished" class="form-row" :class="{ 'sticky-answer': round.kind === 'list' }" @submit.prevent="send">
       <label class="sr-only" for="quiz-answer">Ta réponse</label>
       <input
         id="quiz-answer"
@@ -99,9 +100,19 @@
         maxlength="100"
       />
       <button type="submit" :disabled="busy || !text.trim()">Valider</button>
+      <p
+        v-if="round.kind === 'list' && round.feedback"
+        class="feedback in-bar"
+        :class="{ ok: round.feedback.ok, ko: round.feedback.ok === false }"
+      >
+        {{ round.feedback.message }}
+        <span class="muted">· {{ round.found.length }} / {{ round.question.count }}</span>
+      </p>
     </form>
 
-    <p v-if="round.feedback" class="feedback" :class="{ ok: round.feedback.ok, ko: round.feedback.ok === false }">
+    <!-- Tous trouves : message bien visible -->
+    <p v-if="round.complete" class="complete" role="status">{{ round.feedback?.message ?? 'Tu les as tous trouvés, bravo !' }}</p>
+    <p v-else-if="round.feedback && !(round.kind === 'list' && !round.finished)" class="feedback" :class="{ ok: round.feedback.ok, ko: round.feedback.ok === false }">
       {{ round.feedback.message }}
     </p>
     <p v-if="round.maxWrong && !round.finished" class="muted small">
@@ -176,6 +187,9 @@
       <p class="muted small">
         Trouvés : {{ round.found.length }} / {{ round.question.count }}
         <template v-if="round.wrong"> · erreurs : {{ round.wrong }}</template>
+      </p>
+      <p v-if="round.resumed && !round.finished" class="muted small">
+        Progression sauvegardée à chaque Pokémon trouvé : reviens sur cette génération quand tu veux, tu reprendras ici.
       </p>
       <!-- "Tous les Pokemon" : partie gardee, progression par generation -->
       <template v-if="round.saved && !round.finished">
@@ -537,6 +551,30 @@ img.silhouette {
 .feedback {
   margin: 0;
   font-weight: 600;
+}
+.sticky-answer {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -18px;
+  padding: 10px 18px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 6px 10px -8px rgba(0, 0, 0, 0.25);
+}
+.feedback.in-bar {
+  flex: 1 1 100%;
+}
+.complete {
+  margin: 0;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: #e3f5ea;
+  border: 2px solid var(--success);
+  color: var(--success);
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
 }
 .feedback.ok {
   color: var(--success);

@@ -156,6 +156,8 @@ MODES = {
 }
 # Modes au long cours : la partie reste ouverte (reprise a chaque visite), ses points comptent au fur et a mesure.
 SAVED_MODES = {"tout"}
+# Modes repris la ou on en etait (meme choix de generations), mais dont les points ne comptent qu'a la fin.
+RESUMED_MODES = {"generation"}
 # Le numero vers le nom : a la place, il faut donner un numero (plus grand / plus petit) avec 5 essais.
 NUMBER_MAX_WRONG = 5
 
@@ -513,11 +515,30 @@ def start(
         if ongoing is not None:
             return ongoing  # on reprend ou on en etait
     state = QUESTIONS[mode](session, generation, now=now, type_=type_, generations=generations)
+    if mode in RESUMED_MODES:
+        ongoing = _ongoing_same_question(session, person, mode, state["question"])
+        if ongoing is not None:
+            return ongoing  # meme(s) generation(s) deja commencee(s) : on reprend les Pokemon deja cites
     round_ = QuizRound(person_id=person, mode=mode, points=0, finished=False, started_at=now.replace(tzinfo=None))
     _save(round_, state)
     session.add(round_)
     session.commit()
     return round_
+
+
+def _ongoing_same_question(session: Session, person: int, mode: str, question: dict) -> QuizRound | None:
+    """La derniere partie pas finie de ce mode qui porte sur les memes generations."""
+    wanted = question.get("generations") or [question.get("generation")]
+    rounds = session.scalars(
+        select(QuizRound)
+        .where(QuizRound.person_id == person, QuizRound.mode == mode, QuizRound.finished.is_(False))
+        .order_by(QuizRound.id.desc())
+    )
+    for round_ in rounds:
+        q = _state(round_)["question"]
+        if (q.get("generations") or [q.get("generation")]) == wanted:
+            return round_
+    return None
 
 
 def _hint_cost(state: dict) -> int:
@@ -720,7 +741,7 @@ def _answer_list(session: Session, round_: QuizRound, state: dict, value: str, n
         name = next(p.name_fr for p in pokemons if p.id == new[0])
         state["feedback"] = {"ok": True, "message": f"{name} : oui !"}
         if len(state["found"]) == len(expected):
-            state["feedback"] = {"ok": True, "message": "Tu les as tous trouvés, bravo !"}
+            state["feedback"] = {"ok": True, "message": _complete_message(round_, state)}
             _finish(round_, state, _list_points(state), now)
         return
     if set(ids) & expected:
@@ -735,6 +756,17 @@ def _answer_list(session: Session, round_: QuizRound, state: dict, value: str, n
     if state.get("maxWrong") and state["wrong"] >= state["maxWrong"]:
         state["feedback"] = {"ok": False, "message": f"{name} : non. Plus d'essai !"}
         _finish(round_, state, _list_points(state), now)
+
+
+def _complete_message(round_: QuizRound, state: dict) -> str:
+    if round_.mode != "generation":
+        return "Tu les as tous trouvés, bravo !"
+    question = state["question"]
+    count = len(state["answer"])
+    if question.get("generation"):
+        return f"🎉 Génération {question['generation']} terminée : les {count} Pokémon sont trouvés, bravo !"
+    gens = question.get("generations") or []
+    return f"🎉 Générations {', '.join(map(str, gens))} terminées : les {count} Pokémon sont trouvés, bravo !"
 
 
 def _answer_draft(session: Session, round_: QuizRound, state: dict, value: str, now: datetime) -> None:
@@ -909,6 +941,10 @@ def view(session: Session, round_: QuizRound) -> dict:
             result["solution"] = []  # les tours disent deja tout
     if kind == "grid":
         result["cells"] = [_cell_view(state, i, pokemons, round_.finished) for i in range(grid.CELLS)]
+    if kind == "list":  # tous trouves : l'ecran l'annonce en grand
+        result["complete"] = round_.finished and len(state["found"]) == len(state["answer"])
+    if round_.mode in RESUMED_MODES:
+        result["resumed"] = True
     if round_.mode in SAVED_MODES:
         result["saved"] = True
         result["byGeneration"] = _by_generation(session, state)

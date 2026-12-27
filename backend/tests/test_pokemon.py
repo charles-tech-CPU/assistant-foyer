@@ -307,6 +307,23 @@ def test_toute_une_generation(client, pokedex, pick):
     assert scores(client)["generation"] == (2, 2, 2)
 
 
+def test_generation_reprise_et_terminee(client, pokedex, pick):
+    r = start(client, "generation", generations=[2])
+    assert r["resumed"] is True
+    # Plus tard : la meme generation reprend la ou on en etait ; une autre repart de zero.
+    assert start(client, "generation", generations=[2])["id"] == r["id"]
+    other = start(client, "generation", generations=[1, 2])
+    assert other["id"] != r["id"]
+    assert start(client, "generation", generations=[1, 2])["id"] == other["id"]
+    assert start(client, "generation", person=WIFE, generations=[2])["id"] != r["id"]  # chacun sa partie
+
+    r = answer(client, r, "Pichu")  # le seul Pokemon de la generation 2
+    assert r["finished"] is True
+    assert r["complete"] is True
+    assert r["feedback"]["message"] == "🎉 Génération 2 terminée : les 1 Pokémon sont trouvés, bravo !"
+    assert start(client, "generation", generations=[2])["id"] != r["id"]  # finie : la suivante est neuve
+
+
 def test_indices_de_la_grille(client, pokedex, pick):
     r = start(client, "generation", generation=1)
     hints = r["dexHints"]
