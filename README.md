@@ -416,7 +416,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 - Frontend : `frontend/Dockerfile` (nginx, port 80).
 - Accès **uniquement via Tailscale** (HTTPS), sauf `/api/alexa` (Funnel, voir **Alexa**) : backend 8388, frontend 8289 (8189 côté HTTP, 8188 étant pris par lolmanager-frontend), pas de port HTTP publié sur le réseau local.
 
-### Appli de l'enfant « Apprendre - <prénom> » (PWA, port 8290)
+### Appli de l'enfant « Apprendre - <prénom> » (PWA, port 8291)
 
 Une appli à part pour la tablette : seulement les cartes **Lecture et nombres** et **Aventure** du parcours de l'enfant,
 sans aucun lien vers le reste de l'assistant, sans sélecteur de personne (le parcours enfant n'en a pas), ni gestion
@@ -445,12 +445,12 @@ la progression est exactement celle de l'onglet Apprendre.
     depends_on:
       - assistant-foyer-backend
     ports:
-      - "127.0.0.1:8190:80"   # pas sur le reseau local : seulement via Tailscale
+      - "127.0.0.1:8191:80"   # pas sur le reseau local : seulement via Tailscale
 ```
 
 ```bash
-tailscale serve --bg --https=8290 http://localhost:8190
-# puis, sur la tablette : https://serveur-foyer.tail0af124.ts.net:8290
+sudo tailscale serve --bg --https=8291 http://localhost:8191
+# puis, sur la tablette : https://serveur-foyer.tail0af124.ts.net:8291
 ```
 
 ### Service Ollama (docker-compose partagé)
