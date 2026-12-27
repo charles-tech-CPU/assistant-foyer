@@ -87,13 +87,27 @@ def test_criteres():
     assert found["Sans évolution (ni avant, ni après)"] == {4}
     assert found["Obtenu avec une pierre d'évolution"] == {3}
     assert found["Obtenu en évoluant à un niveau précis"] == found["Obtenu par échange"] == {2}
-    assert found["Attaque : 100 ou plus"] == {1, 2} and found["Attaque : 120 ou plus"] == {1}
-    assert found["Vitesse : 40 ou moins"] == {1}
+    assert not [label for label in found if ":" in label]  # aucun seuil de statistique
     assert found["Mesure 2 m ou plus"] == found["Pèse 100 kg ou plus"] == {4}
     assert found["Mesure 50 cm ou moins"] == found["Pèse 5 kg ou moins"] == {1}
     # Un critere que tout le monde remplit n'apprend rien ; le stade tient compte de tout le Pokedex.
     assert "Génération 1" not in {c.label for c in grid.criteria(dex[:2], dex)}
     assert "Stade final (a évolué)" not in {c.label for c in grid.criteria(dex[:2], dex)}
+
+
+def test_le_second_type_compte():
+    # Fantominus : Spectre / Poison, 1,3 m et 0,1 kg (PokeAPI) : "Type Poison" oui, "50 cm ou moins" non.
+    gastly = mon(92, "Fantominus", "Gastly", 1, "ghost", "poison")
+    gastly.height, gastly.weight = 13, 1
+    nidoran = mon(29, "Nidoran♀", "Nidoran♀", 1, "poison")
+    pichu = mon(172, "Pichu", "Pichu", 2, "electric")
+    pichu.height = 3
+    dex = [nidoran, gastly, pichu]
+    found = {c.label: set(c.ids) for c in grid.criteria(dex, dex)}
+    assert found["Type Poison"] == {29, 92}
+    assert found["Type Spectre"] == {92}
+    assert found["Mesure 50 cm ou moins"] == {172}
+    assert found["Pèse 5 kg ou moins"] == {92}
 
 
 def test_grilles_toujours_jouables():
@@ -112,7 +126,7 @@ def test_grilles_toujours_jouables():
         assert cells == [sorted(ids[r] & ids[c]) for r in rows for c in cols]
         assert min(map(len, cells)) >= 1
         assert grid._fillable([frozenset(c) for c in cells])
-    assert {"type", "generation", "stage", "method", "attack"} <= seen  # des criteres varies
+    assert {"type", "typing", "generation", "stage", "method"} <= seen  # des criteres varies
 
 
 def test_remplissage_possible():

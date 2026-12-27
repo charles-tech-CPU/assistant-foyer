@@ -1,7 +1,8 @@
 """
-Pokemorpion : une grille 3x3 dont chaque ligne et chaque colonne porte un critere (type, generation, stade ou
-methode d'evolution, statistique, taille, poids). Ce module tire les criteres et calcule, pour chaque case, les
-Pokemon valables ; la partie elle-meme (reponses, points) est geree par quiz.py.
+Pokemorpion : une grille 3x3 dont chaque ligne et chaque colonne porte un critere simple, qu'on peut verifier de
+tete (type, generation, stade ou methode d'evolution, taille, poids a seuils ronds). Pas de seuil sur les
+statistiques : personne ne sait par coeur quels Pokemon ont 120 en Vitesse. Ce module tire les criteres et
+calcule, pour chaque case, les Pokemon valables ; la partie elle-meme (reponses, points) est geree par quiz.py.
 
 Une grille n'est gardee que si chaque case a plusieurs reponses et si les 9 cases peuvent etre remplies avec
 9 Pokemon differents.
@@ -11,14 +12,13 @@ import random
 from dataclasses import dataclass
 
 from app.models import Pokemon
-from app.pokemon.labels import STATS, TYPES_FR
+from app.pokemon.labels import TYPES_FR
 
 SIZE = 3
 CELLS = SIZE * SIZE
 MIN_ANSWERS = (4, 2, 1)  # reponses par case : on vise 4, moins si le Pokedex choisi est trop petit
 ATTEMPTS = 300  # tirages de lignes pour chaque palier
 
-STAT_THRESHOLDS = {"min": (100, 120), "max": (50, 40)}
 # Points d'une case selon le nombre de Pokemon valables : plus c'est rare, plus ca vaut.
 RARITY = ((5, 5), (15, 4), (40, 3), (100, 2))
 METHODS = {
@@ -27,10 +27,10 @@ METHODS = {
     "trade": "Obtenu par échange",
     "happiness": "Obtenu grâce au bonheur ou à l'affection",
 }
-# Combien de criteres d'une meme famille dans une grille (1 par defaut : pas deux seuils d'une meme statistique)
+# Combien de criteres d'une meme famille dans une grille (1 par defaut : pas deux seuils de taille)
 FAMILY_MAX = {"type": 3, "generation": 2, "stage": 2}
-# Poids du tirage : chaque statistique est une famille, sans cela elles prendraient presque toute la grille.
-FAMILY_WEIGHT = {"type": 8, "generation": 4, "stage": 4, "method": 4}
+# Poids du tirage de la famille : le type d'abord, puis generation, stade et methode d'evolution.
+FAMILY_WEIGHT = {"type": 8, "generation": 4, "stage": 4, "method": 3, "height": 2, "weight": 2}
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ def criteria(pool: list[Pokemon], everyone: list[Pokemon]) -> list[Criterion]:
         groups.setdefault((family, label), set()).add(p.id)
 
     for p in pool:
-        for t in {p.type1, p.type2} - {None}:
+        for t in {p.type1, p.type2} - {None}:  # le second type compte autant que le premier
             add("type", f"Type {TYPES_FR.get(t, t)}", p)
         add("typing", "Double type" if p.type2 else "Un seul type", p)
         add("generation", f"Génération {p.generation}", p)
@@ -68,14 +68,6 @@ def criteria(pool: list[Pokemon], everyone: list[Pokemon]) -> list[Criterion]:
         for method in (p.evolution_methods or "").split(","):
             if method in METHODS:
                 add("method", METHODS[method], p)
-        for column, name in STATS.items():
-            value = getattr(p, column)
-            for limit in STAT_THRESHOLDS["min"]:
-                if value >= limit:
-                    add(column, f"{name} : {limit} ou plus", p)
-            for limit in STAT_THRESHOLDS["max"]:
-                if value <= limit:
-                    add(column, f"{name} : {limit} ou moins", p)
         # Taille en decimetres, poids en hectogrammes
         if p.height >= 20:
             add("height", "Mesure 2 m ou plus", p)

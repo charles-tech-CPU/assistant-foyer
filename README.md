@@ -162,8 +162,9 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer --evolutions 
 | Pokémorpion | Grille 3 × 3 : pour chaque case, un Pokémon qui respecte le critère de sa ligne **et** celui de sa colonne ; chaque Pokémon ne sert qu'une fois | 1 à 5 par case selon la rareté, −1 par erreur dans la case (au moins 1) |
 
 **Pokémorpion** (`app/pokemon/grid.py`) : critères tirés au hasard parmi le type, simple ou double type, la génération,
-le stade d'évolution, la méthode d'évolution (pierre, niveau, échange, bonheur), les statistiques (100 / 120 ou plus,
-50 / 40 ou moins), la taille et le poids. Chaque grille tirée peut être remplie avec 9 Pokémon différents, avec si
+le stade d'évolution, la méthode d'évolution (pierre, niveau, échange, bonheur), la taille (2 m ou plus, 50 cm ou
+moins) et le poids (100 kg ou plus, 5 kg ou moins) ; jamais de seuil sur les statistiques. Les deux types d'un Pokémon
+comptent pour un critère de type. Chaque grille tirée peut être remplie avec 9 Pokémon différents, avec si
 possible au moins 4 réponses par case. Une case vaut 5 points jusqu'à 5 réponses possibles, 4 jusqu'à 15, 3 jusqu'à 40,
 2 jusqu'à 100, sinon 1. Les réponses possibles ne sont jamais affichées ; leur **nombre** l'est à la fin. Les méthodes
 d'évolution ne sont proposées qu'une fois importées (`--evolutions`).
