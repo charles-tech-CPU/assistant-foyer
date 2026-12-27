@@ -79,8 +79,8 @@ export default {
   // Classement par points de tout le foyer (mode null = tous les modes)
   getPokemonLeaderboard: mode => client.get('/pokemon/leaderboard', { params: { mode } }).then(data),
   getPokemonScores: person => client.get('/pokemon/scores', { params: { person } }).then(data),
-  startPokemonRound: (person, mode, generation = null, type = null) =>
-    client.post('/pokemon/rounds', { person, mode, generation, type }).then(data),
+  startPokemonRound: (person, mode, generation = null, type = null, generations = null) =>
+    client.post('/pokemon/rounds', { person, mode, generation, type, generations }).then(data),
   getPokemonRound: id => client.get(`/pokemon/rounds/${id}`).then(data),
   // cell : case visee (Pokemorpion), null dans les autres modes
   answerPokemon: (id, answer, cell = null) =>

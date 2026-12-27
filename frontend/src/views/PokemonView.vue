@@ -44,13 +44,10 @@
       </div>
       <div class="picks">
         <template v-if="setup.ask === 'generation'">
-          <button
-            v-for="g in pokedex.generations"
-            :key="g"
-            type="button"
-            :disabled="busy"
-            @click="play(setup.key, { generation: g })"
-          >Génération {{ g }}</button>
+          <label v-for="g in pokedex.generations" :key="g" class="gen-pick" :class="{ on: picked.includes(g) }">
+            <input v-model="picked" type="checkbox" :value="g" />
+            Génération {{ g }}
+          </label>
         </template>
         <template v-else>
           <button
@@ -61,6 +58,14 @@
             @click="play(setup.key, { type: t.value })"
           >{{ t.label }}</button>
         </template>
+      </div>
+      <div v-if="setup.ask === 'generation'" class="gen-actions">
+        <button type="button" class="secondary" @click="toggleAll">
+          {{ picked.length === pokedex.generations.length ? 'Tout décocher' : 'Tout cocher' }}
+        </button>
+        <button type="button" :disabled="busy || !picked.length" @click="play(setup.key, { generations: [...picked].sort((a, b) => a - b) })">
+          Valider ({{ picked.length }} génération{{ picked.length > 1 ? 's' : '' }})
+        </button>
       </div>
     </section>
 
@@ -171,6 +176,11 @@ async function loadScores() {
 const SETUP = { generation: 'generation', citer: 'type' }
 const setup = ref(null)
 const lastOptions = ref({})
+const picked = ref([]) // generations cochees (une, plusieurs ou toutes)
+
+function toggleAll() {
+  picked.value = picked.value.length === pokedex.value.generations.length ? [] : [...pokedex.value.generations]
+}
 
 function choose(m) {
   if (SETUP[m.key]) setup.value = { key: m.key, label: m.label, ask: SETUP[m.key] }
@@ -180,7 +190,7 @@ function choose(m) {
 async function play(mode, options = null) {
   const chosen = options ?? { generation: generation.value }
   const started = await call(
-    () => api.startPokemonRound(personId.value, mode, chosen.generation ?? null, chosen.type ?? null),
+    () => api.startPokemonRound(personId.value, mode, chosen.generation ?? null, chosen.type ?? null, chosen.generations ?? null),
     'Impossible de lancer cette partie.'
   )
   if (!started) return
@@ -234,6 +244,9 @@ onMounted(async () => {
 .tabs button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); }
 .setup-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .setup-head h3 { margin: 0; }
+.gen-pick { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--border, #ddd); border-radius: 999px; cursor: pointer; user-select: none; }
+.gen-pick.on { border-color: var(--accent, #6366f1); background: color-mix(in srgb, var(--accent, #6366f1) 12%, transparent); font-weight: 600; }
+.gen-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
 .options {
   display: flex;

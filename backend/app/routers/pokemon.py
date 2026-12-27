@@ -30,6 +30,8 @@ class StartIn(BaseModel):
     mode: str = Field(min_length=1, max_length=20)
     generation: int | None = Field(default=None, ge=1, le=20)
     type: str | None = Field(default=None, max_length=20)  # "Tout un type" : type choisi (sinon au hasard)
+    # "Toute une generation" : plusieurs generations cochees, reunies dans une seule grille
+    generations: list[Annotated[int, Field(ge=1, le=20)]] | None = Field(default=None, max_length=20)
 
 
 class AnswerIn(BaseModel):
@@ -83,7 +85,7 @@ def leaderboard(session: SessionDep, mode: str | None = None) -> list[dict]:
 @router.post("/rounds", status_code=status.HTTP_201_CREATED, responses={422: {"description": "Partie impossible"}})
 def start_round(body: StartIn, session: SessionDep, now: NowDep) -> dict:
     try:
-        round_ = quiz.start(session, body.person, body.mode, now, body.generation, body.type)
+        round_ = quiz.start(session, body.person, body.mode, now, body.generation, body.type, body.generations)
     except quiz.QuizError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return quiz.view(session, round_)

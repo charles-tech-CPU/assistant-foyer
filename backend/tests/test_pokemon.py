@@ -307,6 +307,32 @@ def test_toute_une_generation(client, pokedex, pick):
     assert scores(client)["generation"] == (2, 2, 2)
 
 
+def test_plusieurs_generations_cochees(client, pokedex, pick):
+    r = start(client, "generation", generations=[2, 1])
+    assert r["question"]["prompt"] == "Cite tous les Pokémon de toutes les générations."
+    assert r["question"]["generations"] == [1, 2]
+    assert r["question"]["dex"] == [1, 2, 3, 4, 5, 6, 7, 25, 29, 32, 122, 133, 134, 135, 172]  # une seule grille
+    answer(client, r, "Pichu")
+    r = answer(client, r, "Pikachu")
+    assert len(r["found"]) == 2
+
+    one = start(client, "generation", generations=[2])  # une seule cochee : comme avant
+    expected = {"prompt": "Cite tous les Pokémon de la génération 2.", "generation": 2, "count": 1, "dex": [172]}
+    assert one["question"] == expected
+
+    bad = client.post("/api/pokemon/rounds", json={"person": ME, "mode": "generation", "generations": [1, 9]})
+    assert bad.status_code == 422  # generation 9 pas importee
+
+
+def test_libelle_des_generations_cochees():
+    from app.pokemon.quiz import _gens_label
+
+    every = list(range(1, 10))
+    assert _gens_label([1, 3, 5], every) == "des générations 1, 3 et 5"
+    assert _gens_label([4], every) == "de la génération 4"
+    assert _gens_label(every, every) == "de toutes les générations"
+
+
 def test_tout_un_type_sans_chrono(client, pokedex, pick, clock):
     r = start(client, "citer", type="poison")
     assert r["question"] == {"prompt": "Cite tous les Pokémon de type Poison !", "count": 5}  # type 1 ou type 2

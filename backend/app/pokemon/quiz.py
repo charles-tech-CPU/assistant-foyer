@@ -74,7 +74,9 @@ MODES = {
     },
     "generation": {
         "label": "Toute une génération",
-        "description": "Choisis une génération et cite tous ses Pokémon : ils se placent dans la grille du Pokédex.",
+        "description": (
+            "Coche une ou plusieurs générations et cite tous leurs Pokémon : ils se placent dans la grille du Pokédex."
+        ),
         "kind": "list",
         "hints": ["number", "silhouette"],
     },
@@ -290,16 +292,27 @@ def _question_types(session: Session, generation: int | None, **_) -> dict:
     return _new_state(question, answer)
 
 
-def _question_generation(session: Session, generation: int | None, **_) -> dict:
-    gen = generation or rng.choice(status(session)["generations"] or [0])
-    answer = [p.id for p in _pool(session, gen)]
-    # "dex" : les numeros de la generation, une case chacun dans la grille (les noms restent caches).
-    question = {
-        "prompt": f"Cite tous les Pokémon de la génération {gen}.",
-        "generation": gen,
-        "count": len(answer),
-        "dex": answer,
-    }
+def _gens_label(gens: list[int], available: list[int]) -> str:
+    if len(gens) == 1:
+        return f"de la génération {gens[0]}"
+    if gens == available:
+        return "de toutes les générations"
+    return "des générations " + ", ".join(map(str, gens[:-1])) + f" et {gens[-1]}"
+
+
+def _question_generation(session: Session, generation: int | None, generations: list[int] | None = None, **_) -> dict:
+    """Une ou plusieurs generations cochees, reunies dans une seule grille (ordre du Pokedex national)."""
+    available = status(session)["generations"]
+    gens = sorted(set(generations or ([generation] if generation else [rng.choice(available or [0])])))
+    for gen in gens:
+        _pool(session, gen)  # generation sans Pokemon importe : refus explicite
+    answer = [p.id for p in _all(session) if p.generation in gens]
+    # "dex" : les numeros, une case chacun dans la grille (les noms restent caches).
+    question = {"prompt": f"Cite tous les Pokémon {_gens_label(gens, available)}.", "count": len(answer), "dex": answer}
+    if len(gens) == 1:
+        question["generation"] = gens[0]
+    else:
+        question["generations"] = gens
     return _new_state(question, answer)
 
 
@@ -481,7 +494,13 @@ def kind_of(round_: QuizRound, state: dict) -> str:
 
 
 def start(
-    session: Session, person: int, mode: str, now: datetime, generation: int | None = None, type_: str | None = None
+    session: Session,
+    person: int,
+    mode: str,
+    now: datetime,
+    generation: int | None = None,
+    type_: str | None = None,
+    generations: list[int] | None = None,
 ) -> QuizRound:
     if mode not in MODES:
         raise QuizError(f"Mode inconnu : {mode}")
@@ -493,7 +512,7 @@ def start(
         ).first()
         if ongoing is not None:
             return ongoing  # on reprend ou on en etait
-    state = QUESTIONS[mode](session, generation, now=now, type_=type_)
+    state = QUESTIONS[mode](session, generation, now=now, type_=type_, generations=generations)
     round_ = QuizRound(person_id=person, mode=mode, points=0, finished=False, started_at=now.replace(tzinfo=None))
     _save(round_, state)
     session.add(round_)

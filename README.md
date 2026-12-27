@@ -151,7 +151,7 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer --evolutions 
 |---|---|---|
 | Qui est-ce ? | Silhouette noire à reconnaître, révélée en couleur par indice ou à la fin | 5, −1 par indice ou erreur ; 3 erreurs max |
 | Double type | Tous les Pokémon de type 1 X et type 2 Y d'une génération | 1 par Pokémon trouvé |
-| Toute une génération | Génération choisie avant de commencer ; grille façon Pokédex (une case par numéro, le sprite apparaît à sa place une fois nommé) | 1 par Pokémon trouvé |
+| Toute une génération | Une, plusieurs ou toutes les générations cochées avant de commencer, réunies dans une seule grille (ordre du Pokédex national) ; grille façon Pokédex (une case par numéro, le sprite apparaît à sa place une fois nommé) | 1 par Pokémon trouvé |
 | Numéro du Pokédex | Numéro → nom, ou nom → numéro avec « plus grand / plus petit » | 3 ; 3 erreurs (nom) ou 5 essais (numéro) |
 | Tout un type | Type choisi avant de commencer ; citer tous ses Pokémon (type 1 ou 2), toutes générations, sans chrono ni limite d'erreurs | 1 par Pokémon trouvé |
 | Devine les stats | 6 Pokémon à la suite : pour chacun, choisir la statistique qu'on croit la plus haute ; chaque statistique ne sert qu'une fois. Verdict tour par tour à la fin (égalité au sommet : chacune compte) | 1 par tour bien vu (sur 6) |
