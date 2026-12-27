@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "build:caitlyn": "vite build --config vite.caitlyn.config.js",
+    "dev:caitlyn": "vite --config vite.caitlyn.config.js"
   },
   "dependencies": {
     "axios": "^1.7.7",

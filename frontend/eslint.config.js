@@ -5,7 +5,7 @@ import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'dist-caitlyn/**', 'node_modules/**'] },
 
   // Regles JavaScript recommandees (variables inutilisees, code inaccessible...)
   js.configs.recommended,
@@ -30,5 +30,9 @@ export default [
       'vue/html-indent': 'off',
       'vue/html-self-closing': 'off'
     }
-  }
+  },
+
+  // Configurations de build (Node) et service worker
+  { files: ['vite*.config.js'], languageOptions: { globals: globals.node } },
+  { files: ['public-caitlyn/sw.js'], languageOptions: { globals: globals.serviceworker } }
 ]

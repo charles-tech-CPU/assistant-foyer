@@ -7,9 +7,10 @@ const PORT_BACKEND_HTTPS = 8388
 
 // L'API suit le protocole de la page : une page HTTPS qui appelle une API HTTP est
 // bloquee par le navigateur ("contenu mixte").
-const BASE_URL = window.location.protocol === 'https:'
+// L'appli de l'enfant (page Caitlyn) passe par son propre serveur, qui ne relaie que ses routes : VITE_API_BASE=/api.
+const BASE_URL = import.meta.env.VITE_API_BASE || (window.location.protocol === 'https:'
   ? `https://${window.location.hostname}:${PORT_BACKEND_HTTPS}/api`
-  : `http://${window.location.hostname}:${PORT_BACKEND_HTTP}/api`
+  : `http://${window.location.hostname}:${PORT_BACKEND_HTTP}/api`)
 const client = axios.create({ baseURL: BASE_URL })
 
 const data = r => r.data

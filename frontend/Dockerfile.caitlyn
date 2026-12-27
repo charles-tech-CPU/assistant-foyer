@@ -1,0 +1,15 @@
+# Appli de l'enfant (page "Apprendre - <prenom>", PWA) : meme code que l'assistant, build a part.
+# APP_TITLE : nom affiche a l'installation (ex. "Apprendre - <prenom>"), donne sur le serveur, jamais dans le depot.
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+ARG APP_TITLE=Apprendre
+ENV APP_TITLE=${APP_TITLE}
+RUN npm run build:caitlyn
+
+FROM nginx:stable-alpine
+COPY nginx.caitlyn.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist-caitlyn /usr/share/nginx/html
+EXPOSE 80

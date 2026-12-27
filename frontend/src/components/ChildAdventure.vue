@@ -68,7 +68,7 @@
     </template>
 
     <!-- Effacer la partie : en deux temps, pour ne pas la perdre par erreur -->
-    <div v-if="game" class="restart">
+    <div v-if="game && canReset" class="restart">
       <button v-if="!confirming" type="button" class="secondary back" @click="confirming = true">↺ Recommencer l'aventure</button>
       <template v-else>
         <p role="alert">Recommencer depuis le début ? La partie gardée sera effacée.</p>
@@ -89,6 +89,9 @@ import ChildExercise from './ChildExercise.vue'
 import MascotFriend from './MascotFriend.vue'
 import StoryText from './StoryText.vue'
 import api, { errorMessage } from '../services/api'
+
+// canReset : l'appli de l'enfant (page Caitlyn) ne propose pas d'effacer la partie ; un parent le fait d'ici.
+defineProps({ canReset: { type: Boolean, default: true } })
 
 const stories = ref([])
 const problems = ref([])
