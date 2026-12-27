@@ -7,6 +7,8 @@
       </div>
       <div class="actions">
         <span v-if="remaining !== null && !round.finished" class="timer" :class="{ low: remaining <= 10 }">{{ remaining }} s</span>
+        <!-- Retour au choix des modes a tout moment : la partie en cours est simplement laissee de cote -->
+        <button type="button" class="secondary" :disabled="busy" @click="emit('menu')">← Modes</button>
         <button v-if="!round.finished" type="button" class="secondary" :disabled="busy" @click="emit('finish')">
           {{ round.kind === 'list' || round.kind === 'grid' ? "J'ai fini" : 'Abandonner' }}
         </button>
