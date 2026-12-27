@@ -132,8 +132,8 @@ MODES = {
     },
     "devine": {
         "label": "Devine-le",
-        "description": f"Un Pokémon secret : propose des noms, chacun est comparé au secret (types, génération, "
-        f"taille, poids, total des stats). {GUESS_MAX_WRONG} essais.",
+        "description": f"Un Pokémon secret : propose des noms, chacun est comparé au secret (type 1, type 2, stade, "
+        f"génération, taille, poids, total des stats). {GUESS_MAX_WRONG} essais.",
         "kind": "guess",
         "base": GUESS_MAX_WRONG,
         "maxWrong": GUESS_MAX_WRONG,
@@ -637,18 +637,47 @@ def _versus(secret: int | float, guessed: int | float) -> str:
     return "higher" if secret > guessed else "lower"
 
 
-def compare_guess(secret: Pokemon, guessed: Pokemon) -> dict:
-    """Une proposition de "Devine-le" et ce qu'elle apprend sur le secret, sans jamais le nommer."""
+def _slot(secret: Pokemon, guessed_type: str | None, secret_type: str | None) -> str | None:
+    """Un emplacement de type compare au meme emplacement du secret : "exact" (meme type), "partial" (le type
+    est celui de l'autre emplacement du secret), "none" ; None si la proposition n'a rien a cet emplacement."""
+    if guessed_type is None:
+        return None
+    if guessed_type == secret_type:
+        return "exact"
+    return "partial" if guessed_type in (secret.type1, secret.type2) else "none"
+
+
+def stage_depths(pokemons: dict[int, Pokemon]) -> dict[int, int]:
+    """Stade de chaque Pokemon dans sa chaine : 0 = base, 1 = evolution 1, 2 = evolution 2."""
+    depths = {}
+    for p in pokemons.values():
+        depth, cur = 0, p.evolves_from
+        while cur and cur in pokemons and depth < len(STAGES) - 1:
+            depth, cur = depth + 1, pokemons[cur].evolves_from
+        depths[p.id] = depth
+    return depths
+
+
+def compare_guess(secret: Pokemon, guessed: Pokemon, depths: dict[int, int]) -> dict:
+    """Une proposition de "Devine-le" et ce qu'elle apprend sur le secret, sans jamais le nommer. Les types
+    se comparent emplacement par emplacement (type 1 avec type 1, type 2 avec type 2)."""
     secret_types, guessed_types = {secret.type1, secret.type2} - {None}, {guessed.type1, guessed.type2} - {None}
     shared = "partial" if secret_types & guessed_types else "none"
     types = "exact" if secret_types == guessed_types else shared
     return {
         **summary(guessed),
+        "type1": TYPES_FR.get(guessed.type1, guessed.type1),
+        "type2": TYPES_FR.get(guessed.type2, guessed.type2) if guessed.type2 else None,
+        "stage": STAGES[depths.get(guessed.id, 0)],
         "height": f"{guessed.height / 10:g} m",
         "weight": f"{guessed.weight / 10:g} kg",
         "total": _total(guessed),
         "match": {
-            "types": types,
+            "types": types,  # les deux ensemble (anciennes parties)
+            "type1": _slot(secret, guessed.type1, secret.type1),
+            "type2": _slot(secret, guessed.type2, secret.type2),
+            # higher : le secret est plus evolue que la proposition
+            "stage": _versus(depths.get(secret.id, 0), depths.get(guessed.id, 0)),
             "generation": _versus(secret.generation, guessed.generation),
             "height": _versus(secret.height, guessed.height),
             "weight": _versus(secret.weight, guessed.weight),
@@ -668,7 +697,7 @@ def _answer_guess(session: Session, round_: QuizRound, state: dict, value: str, 
     if any(g["id"] == guessed for g in state["guesses"]):
         state["feedback"] = {"ok": False, "message": "Déjà proposé."}
         return
-    state["guesses"].append(compare_guess(pokemons[secret_id], pokemons[guessed]))
+    state["guesses"].append(compare_guess(pokemons[secret_id], pokemons[guessed], stage_depths(pokemons)))
     if guessed == secret_id:
         state["found"] = [secret_id]
         state["feedback"] = {"ok": True, "message": "Bravo !"}

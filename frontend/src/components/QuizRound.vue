@@ -133,11 +133,13 @@
     <!-- Devine-le : chaque proposition comparee au Pokemon secret (fleche : le secret est plus grand / plus petit) -->
     <div v-if="round.kind === 'guess' && round.guesses?.length" class="guesses-wrap">
       <table class="guesses">
-        <caption class="muted small">↑ / ↓ : le Pokémon secret est plus grand / plus petit que ta proposition.</caption>
+        <caption class="muted small">↑ / ↓ : le Pokémon secret est plus grand / plus petit (ou plus / moins évolué) que ta proposition. Types : comparés emplacement par emplacement.</caption>
         <thead>
           <tr>
             <th scope="col">Pokémon</th>
-            <th scope="col">Types</th>
+            <th scope="col">Type 1</th>
+            <th scope="col">Type 2</th>
+            <th scope="col">Stade</th>
             <th scope="col">Génération</th>
             <th scope="col">Taille</th>
             <th scope="col">Poids</th>
@@ -150,7 +152,17 @@
               <img v-if="g.imageUrl" :src="g.imageUrl" alt="" />
               {{ g.name }}
             </th>
-            <td :class="g.match.types">{{ g.types.join(' / ') }}<span class="why">{{ MATCH.types[g.match.types] }}</span></td>
+            <!-- Chaque emplacement compare au meme emplacement du secret ; Type 2 vide si la proposition n'en a pas -->
+            <template v-if="'type1' in g.match">
+              <td :class="g.match.type1">{{ g.type1 }}<span class="why">{{ MATCH.slot[g.match.type1] }}</span></td>
+              <td :class="g.match.type2 ?? 'empty'">{{ g.type2 ?? '—' }}<span v-if="g.match.type2" class="why">{{ MATCH.slot[g.match.type2] }}</span></td>
+              <td :class="g.match.stage">{{ g.stage }}<span class="why">{{ MATCH.stage[g.match.stage] }}</span></td>
+            </template>
+            <!-- Partie commencee avant : types melanges, pas de stade -->
+            <template v-else>
+              <td :class="g.match.types" colspan="2">{{ g.types.join(' / ') }}<span class="why">{{ MATCH.types[g.match.types] }}</span></td>
+              <td class="empty">—</td>
+            </template>
             <td v-for="col in COMPARED" :key="col" :class="g.match[col]">
               {{ g[col] }}<span class="why">{{ MATCH[col][g.match[col]] }}</span>
             </td>
@@ -269,6 +281,8 @@ function choiceClass(c) {
 const COMPARED = ['generation', 'height', 'weight', 'total']
 const MATCH = {
   types: { exact: 'identiques', partial: 'un en commun', none: 'aucun en commun' },
+  slot: { exact: 'même emplacement', partial: "à l'autre emplacement", none: 'absent' },
+  stage: { higher: '↑ plus évolué', lower: '↓ moins évolué', equal: '= même stade' },
   generation: { higher: '↑ plus grande', lower: '↓ plus petite', equal: '= égale' },
   height: { higher: '↑ plus grand', lower: '↓ plus petit', equal: '= pareil' },
   weight: { higher: '↑ plus lourd', lower: '↓ plus léger', equal: '= pareil' },
@@ -506,6 +520,10 @@ img.silhouette {
 .guesses td.none {
   background: #fde8e8;
   border-color: var(--danger);
+}
+/* Type 2 absent de la proposition : rien a comparer */
+.guesses td.empty {
+  color: var(--text-muted);
 }
 .guesses .why {
   display: block;

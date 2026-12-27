@@ -431,16 +431,23 @@ def test_devine_le(client, session, pokedex, pick):
     guess = r["guesses"][0]
     assert (guess["name"], guess["types"], guess["generation"]) == ("Salamèche", ["Feu"], 1)
     assert (guess["height"], guess["weight"], guess["total"]) == ("0.6 m", "8.5 kg", 300)
+    assert (guess["type1"], guess["type2"], guess["stage"]) == ("Feu", None, "Base")
     assert guess["match"] == {
-        "types": "none", "generation": "equal", "height": "higher", "weight": "higher", "total": "lower"
+        "types": "none", "type1": "none", "type2": None, "stage": "equal",
+        "generation": "equal", "height": "higher", "weight": "higher", "total": "lower"
     }  # fmt: skip
     assert (r["wrong"], r["feedback"]["message"], r["finished"]) == (1, "Non, ce n'est pas Salamèche.", False)
     # La reponse reste cachee tant que la partie dure.
     assert r["solution"] is None and r["found"] == []
 
-    assert answer(client, r, "Nidoran♀")["guesses"][-1]["match"]["types"] == "partial"
-    assert answer(client, r, "Herbizarre")["guesses"][-1]["match"] == {
-        "types": "exact", "generation": "equal", "height": "equal", "weight": "equal", "total": "lower"
+    # Nidoran♀ (Poison) : son type 1 est le type 2 du secret, a l'autre emplacement
+    nidoran = answer(client, r, "Nidoran♀")["guesses"][-1]["match"]
+    assert (nidoran["types"], nidoran["type1"], nidoran["type2"]) == ("partial", "partial", None)
+    herbizarre = answer(client, r, "Herbizarre")["guesses"][-1]
+    assert herbizarre["stage"] == "Évolution 1"
+    assert herbizarre["match"] == {
+        "types": "exact", "type1": "exact", "type2": "exact", "stage": "lower",  # secret moins evolue
+        "generation": "equal", "height": "equal", "weight": "equal", "total": "lower"
     }  # fmt: skip
     assert answer(client, r, "Pichu")["guesses"][-1]["match"]["generation"] == "lower"  # secret plus ancien
     # Nom inconnu ou deja propose : pas compte comme un essai.
@@ -451,7 +458,8 @@ def test_devine_le(client, session, pokedex, pick):
     r = answer(client, r, "Bulbizare")  # une faute toleree
     assert (r["finished"], r["points"], r["feedback"]["ok"]) == (True, 4, True)  # 8 - 4 erreurs
     assert r["guesses"][-1]["match"] == {
-        "types": "exact", "generation": "equal", "height": "equal", "weight": "equal", "total": "equal"
+        "types": "exact", "type1": "exact", "type2": "exact", "stage": "equal",
+        "generation": "equal", "height": "equal", "weight": "equal", "total": "equal"
     }  # fmt: skip
     assert [p["name"] for p in r["solution"]] == ["Bulbizarre"]
 
