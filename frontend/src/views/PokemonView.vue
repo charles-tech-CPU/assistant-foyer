@@ -32,9 +32,37 @@
       @hint="hint"
       @finish="finish"
       @expired="refresh"
-      @again="play(round.mode)"
+      @again="play(round.mode, lastOptions)"
       @menu="backToMenu"
     />
+
+    <!-- Avant certains modes : choisir la generation (ou le type) a jouer -->
+    <section v-else-if="setup" class="card setup">
+      <div class="setup-head">
+        <h3>{{ setup.label }} : {{ setup.ask === 'generation' ? 'quelle génération ?' : 'quel type ?' }}</h3>
+        <button type="button" class="secondary" @click="setup = null">← Modes</button>
+      </div>
+      <div class="picks">
+        <template v-if="setup.ask === 'generation'">
+          <button
+            v-for="g in pokedex.generations"
+            :key="g"
+            type="button"
+            :disabled="busy"
+            @click="play(setup.key, { generation: g })"
+          >Génération {{ g }}</button>
+        </template>
+        <template v-else>
+          <button
+            v-for="t in pokedex.types"
+            :key="t.value"
+            type="button"
+            :disabled="busy"
+            @click="play(setup.key, { type: t.value })"
+          >{{ t.label }}</button>
+        </template>
+      </div>
+    </section>
 
     <template v-else>
       <div class="card options">
@@ -56,7 +84,7 @@
       </div>
 
       <div class="modes">
-        <button v-for="m in modes" :key="m.key" type="button" class="mode card" :disabled="busy" @click="play(m.key)">
+        <button v-for="m in modes" :key="m.key" type="button" class="mode card" :disabled="busy" @click="choose(m)">
           <strong>{{ m.label }}</strong>
           <span class="muted">{{ m.description }}</span>
           <span class="mode-score">{{ scoreText(m.key) }}</span>
@@ -147,12 +175,26 @@ async function loadScores() {
   if (rows) scores.value = Object.fromEntries(rows.map(r => [r.mode, r]))
 }
 
-async function play(mode) {
+// Modes qui demandent un choix avant de commencer (la generation, ou le type), au lieu des menus generaux.
+const SETUP = { generation: 'generation' }
+const setup = ref(null)
+const lastOptions = ref({})
+
+function choose(m) {
+  if (SETUP[m.key]) setup.value = { key: m.key, label: m.label, ask: SETUP[m.key] }
+  else void play(m.key)
+}
+
+async function play(mode, options = null) {
+  const chosen = options ?? { generation: generation.value, type: type.value }
   const started = await call(
-    () => api.startPokemonRound(personId.value, mode, generation.value, type.value),
+    () => api.startPokemonRound(personId.value, mode, chosen.generation ?? null, chosen.type ?? null),
     'Impossible de lancer cette partie.'
   )
-  if (started) round.value = started
+  if (!started) return
+  lastOptions.value = chosen
+  setup.value = null
+  round.value = started
 }
 
 async function update(action, fallback) {
@@ -170,6 +212,7 @@ const refresh = () => update(() => api.getPokemonRound(round.value.id), 'Impossi
 
 function backToMenu() {
   round.value = null
+  setup.value = null
   void loadScores()
 }
 
@@ -197,6 +240,9 @@ onMounted(async () => {
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .tabs button { background: #fff; color: var(--text); border: 2px solid var(--border); }
 .tabs button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, white); }
+.setup-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.setup-head h3 { margin: 0; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 14px; }
 .options {
   display: flex;
   flex-wrap: wrap;

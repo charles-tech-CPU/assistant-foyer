@@ -153,7 +153,8 @@
           </li>
         </ul>
       </template>
-      <ul class="chips">
+      <PokedexGrid v-if="round.question.dex" :dex="round.question.dex" :found-list="round.found" :solution="round.solution ?? []" />
+      <ul v-else class="chips">
         <li v-for="p in round.found" :key="p.id" class="chip">{{ p.name }}</li>
       </ul>
     </div>
@@ -164,7 +165,8 @@
         {{ round.points }} point{{ round.points > 1 ? 's' : '' }}
         <span v-if="round.shared" class="muted">· type commun : {{ round.shared }}</span>
       </p>
-      <template v-if="missed.length">
+      <!-- Grille du Pokedex : les oublies y sont deja devoiles -->
+      <template v-if="missed.length && !round.question.dex">
         <p class="muted small">{{ round.kind === 'list' ? 'Il manquait :' : 'La réponse :' }}</p>
         <ul class="solution">
           <li v-for="p in missed" :key="p.id">
@@ -184,6 +186,7 @@
 <script setup>
 // Une partie de quiz : question, reponse (texte, numero ou choix), indices, chrono et resultat.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import PokedexGrid from './PokedexGrid.vue'
 import QuizGrid from './QuizGrid.vue'
 
 const props = defineProps({

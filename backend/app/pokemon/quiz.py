@@ -73,7 +73,7 @@ MODES = {
     },
     "generation": {
         "label": "Toute une génération",
-        "description": "Cite tous les Pokémon d'une génération, au fur et à mesure.",
+        "description": "Choisis une génération et cite tous ses Pokémon : ils se placent dans la grille du Pokédex.",
         "kind": "list",
         "hints": ["number", "silhouette"],
     },
@@ -304,7 +304,13 @@ def _question_types(session: Session, generation: int | None, **_) -> dict:
 def _question_generation(session: Session, generation: int | None, **_) -> dict:
     gen = generation or rng.choice(status(session)["generations"] or [0])
     answer = [p.id for p in _pool(session, gen)]
-    question = {"prompt": f"Cite tous les Pokémon de la génération {gen}.", "generation": gen, "count": len(answer)}
+    # "dex" : les numeros de la generation, une case chacun dans la grille (les noms restent caches).
+    question = {
+        "prompt": f"Cite tous les Pokémon de la génération {gen}.",
+        "generation": gen,
+        "count": len(answer),
+        "dex": answer,
+    }
     return _new_state(question, answer)
 
 

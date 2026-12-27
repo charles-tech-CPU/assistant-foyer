@@ -242,12 +242,18 @@ def test_double_type(client, pokedex, pick):
 
 def test_toute_une_generation(client, pokedex, pick):
     r = start(client, "generation", generation=2)
-    assert r["question"] == {"prompt": "Cite tous les Pokémon de la génération 2.", "generation": 2, "count": 1}
+    assert r["question"] == {
+        "prompt": "Cite tous les Pokémon de la génération 2.",
+        "generation": 2,
+        "count": 1,
+        "dex": [172],
+    }
     r = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()  # rien trouve
     assert r["points"] == 0
     assert [p["name"] for p in r["solution"]] == ["Pichu"]
 
     r = start(client, "generation", generation=1)
+    assert r["question"]["dex"] == [1, 2, 3, 4, 5, 6, 7, 25, 29, 32, 122, 133, 134, 135]  # ordre du Pokedex
     answer(client, r, "Pikachu")
     r = answer(client, r, "Carapuce")
     r = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()
