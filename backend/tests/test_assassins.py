@@ -119,3 +119,38 @@ def test_fresque_mal_formee(client, fresque_file):
     r = client.get("/api/assassins/fresque")
     assert r.status_code == 500
     assert "bloc inconnu" in r.json()["detail"]
+
+
+def test_shadows_rempli_depuis_la_source(client):
+    shadows = next(g for e in client.get("/api/assassins").json()["eras"] for g in e["games"] if g["id"] == "shadows")
+    sections = {s["id"]: s for s in shadows["checklist"]}
+    missions = [i for k in ("prologue", "acte-1", "acte-2", "acte-3", "epilogue") for i in sections[k]["items"]]
+    assert len(missions) == 84
+    assert missions[0]["label"] == "The Lord's Favor" and missions[-1]["label"] == "Out of the Shadows"
+    armor = [i for s in shadows["checklist"] if s["id"].startswith("armures-") for i in s["items"]]
+    assert len(armor) == 52
+    assert {i["who"] for i in sections["armures-naoe-coiffes"]["items"]} == {"naoe"}
+    assert [z["name"] for z in shadows["map"]["zones"]][:3] == ["Izumi Settsu", "Yamashiro", "Omi"]
+    kuji = next(c for c in sections["collectibles"]["counters"] if c["id"] == "kuji-kiri")
+    assert kuji["who"] == "naoe" and len(sections["collectibles"]["counters"]) == 22
+    assert shadows["total"] == len(missions) + len(armor) + 18 + len(sections["chateaux"]["items"])
+
+
+def test_compteur_par_province(client):
+    key = "shadows/collectibles/temples-pages-perdues/omi"
+    r = client.put("/api/assassins/counter", json={"key": key, "count": 3, "total": 8})
+    assert r.status_code == 200
+    shadows = next(g for e in r.json()["eras"] for g in e["games"] if g["id"] == "shadows")
+    temples = next(s for s in shadows["checklist"] if s["id"] == "collectibles")["counters"][0]
+    assert temples["zones"]["omi"] == {"count": 3, "total": 8}
+    assert (temples["count"], temples["total"]) == (3, None)  # total inconnu tant que chaque province n'en a pas
+    r = client.put("/api/assassins/counter", json={"key": key, "clear_total": True}).json()
+    shadows = next(g for e in r["eras"] for g in e["games"] if g["id"] == "shadows")
+    temples = next(s for s in shadows["checklist"] if s["id"] == "collectibles")["counters"][0]
+    assert temples["zones"]["omi"] == {"count": 3, "total": None}
+    assert (
+        client.put(
+            "/api/assassins/counter", json={"key": "shadows/collectibles/temples/atlantide", "count": 1}
+        ).status_code
+        == 404
+    )

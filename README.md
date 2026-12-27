@@ -187,10 +187,15 @@ sa **carte interactive** (image et zones cliquables : toucher une zone filtre la
 **Fresque chronologique** affiche la fresque personnelle (voir plus bas).
 
 - Le contenu est **écrit dans le code** (`backend/app/assassins/catalog.json`, format décrit dans son champ `_doc`) et se
-  remplit jeu par jeu ; checklists et cartes sont vides pour l'instant.
+  remplit jeu par jeu. **Rempli : Shadows** (source : `doc/ac-shadows-source.md`) : carte schématique des 9 provinces
+  (ordre de progression et niveau), 84 missions (Prologue, Actes 1 à 3, Épilogue), Opportunités par province,
+  compteur de Contrats, châteaux et forts, 22 types de collectibles en **compteurs par province** (nombre trouvé + total
+  saisi à la main), 52 pièces d'armure légendaire avec leur lieu. Ce qui ne concerne que **Naoe** ou **Yasuke** porte
+  sa pastille, et un filtre « Naoe seulement / Yasuke seulement » masque ce qui concerne l'autre.
 - La progression est **commune au foyer** (table `ac_progress`, une ligne par élément coché, clé
   `<id du jeu>/<id de l'élément>` : ne jamais changer un id déjà utilisé). `GET /api/assassins`,
-  `PUT /api/assassins/progress` (`{key, done}`).
+  `PUT /api/assassins/progress` (`{key, done}`). Compteurs : table `ac_counter`, clé `<jeu>/<section>/<compteur>/<zone>`,
+  `PUT /api/assassins/counter` (`{key, count?, total?, clear_total?}`).
 
 ### Fresque chronologique (texte personnel, hors du dépôt)
 

@@ -1,5 +1,5 @@
 {
-  "_doc": "Fresque Assassin's Creed : epoques dans l'ordre du recit (la fresque personnelle), jeux et DLC de chacune. checklist = sections {id, title, items: [{id, label, zone?}]} ; map = image et zones cliquables {id, name, points: [[x, y], ...]} en pixels de l'image (width x height). Les id ne changent jamais : la progression du foyer est gardee par \"<id du jeu>/<id de l'element>\".",
+  "_doc": "Fresque Assassin's Creed : epoques dans l'ordre du recit (la fresque personnelle), jeux et DLC de chacune. checklist = sections {id, title, note?, who?, items: [{id, label, zone?, who?, note?}]} ; une section kind \"counters\" a items [] et counters [{id, label, who?, note?}] : un compteur par zone de la carte (nombre trouve + total saisi). who = \"naoe\" / \"yasuke\"... (personnage concerne, parmi characters du jeu). map = image (ou null : carte schematique) et zones cliquables {id, name, label?, points: [[x, y], ...]} en pixels (width x height). Les id ne changent jamais : la progression du foyer est gardee par \"<id du jeu>/<id de l'element>\" (et \"<jeu>/<section>/<compteur>/<zone>\" pour les compteurs).",
   "eras": [
     {
       "id": "odyssey",
@@ -287,13 +287,1348 @@
           "id": "shadows",
           "title": "Assassin's Creed Shadows",
           "kind": "jeu",
-          "checklist": [],
+          "checklist": [
+            {
+              "id": "prologue",
+              "title": "Missions · Prologue",
+              "items": [
+                {
+                  "id": "m-the-lord-s-favor",
+                  "label": "The Lord's Favor"
+                },
+                {
+                  "id": "m-spirit-of-a-warrior",
+                  "label": "Spirit of a Warrior"
+                },
+                {
+                  "id": "m-flames-of-war",
+                  "label": "Flames of War"
+                },
+                {
+                  "id": "m-fight-of-the-kakushiba-ikki",
+                  "label": "Fight of the Kakushiba Ikki"
+                },
+                {
+                  "id": "m-the-onryo-samurai",
+                  "label": "The Onryo Samurai"
+                }
+              ]
+            },
+            {
+              "id": "acte-1",
+              "title": "Missions · Acte 1",
+              "items": [
+                {
+                  "id": "m-wake-up-call",
+                  "label": "Wake Up Call"
+                },
+                {
+                  "id": "m-an-unpayable-debt",
+                  "label": "An Unpayable Debt"
+                },
+                {
+                  "id": "m-from-spark-to-flame",
+                  "label": "From Spark to Flame"
+                },
+                {
+                  "id": "m-way-of-the-blacksmith",
+                  "label": "Way of the Blacksmith"
+                },
+                {
+                  "id": "m-searching-sakai",
+                  "label": "Searching Sakai"
+                },
+                {
+                  "id": "m-the-perfect-gift",
+                  "label": "The Perfect Gift"
+                },
+                {
+                  "id": "m-dress-for-success",
+                  "label": "Dress for Success"
+                },
+                {
+                  "id": "m-the-tea-ceremony",
+                  "label": "The Tea Ceremony"
+                },
+                {
+                  "id": "m-drive-the-point-home",
+                  "label": "Drive the Point Home"
+                },
+                {
+                  "id": "m-defensive-position",
+                  "label": "Defensive Position"
+                },
+                {
+                  "id": "m-the-fatherless-monk",
+                  "label": "The Fatherless Monk"
+                },
+                {
+                  "id": "m-the-killing-field",
+                  "label": "The Killing Field"
+                },
+                {
+                  "id": "m-stolen-faith",
+                  "label": "Stolen Faith"
+                },
+                {
+                  "id": "m-heads-will-roll",
+                  "label": "Heads Will Roll"
+                },
+                {
+                  "id": "m-friend-of-my-enemy",
+                  "label": "Friend of My Enemy"
+                },
+                {
+                  "id": "m-belly-of-the-beast",
+                  "label": "Belly of the Beast"
+                },
+                {
+                  "id": "m-temple-of-the-horseman",
+                  "label": "Temple of the Horseman"
+                },
+                {
+                  "id": "m-lightning-and-thunder",
+                  "label": "Lightning and Thunder"
+                },
+                {
+                  "id": "m-mibuno-showdown",
+                  "label": "Mibuno Showdown"
+                }
+              ],
+              "note": "Objectif : vaincre les 3 premiers Shinbakufu."
+            },
+            {
+              "id": "acte-2",
+              "title": "Missions · Acte 2",
+              "items": [
+                {
+                  "id": "m-an-education",
+                  "label": "An Education"
+                },
+                {
+                  "id": "m-nobutsuna-sensei",
+                  "label": "Nobutsuna Sensei"
+                },
+                {
+                  "id": "m-lady-of-whispers",
+                  "label": "Lady of Whispers"
+                },
+                {
+                  "id": "m-lords-of-azuchi",
+                  "label": "Lords of Azuchi"
+                },
+                {
+                  "id": "m-an-evening-in-otsu",
+                  "label": "An Evening in Otsu"
+                },
+                {
+                  "id": "m-against-the-koga-ryu",
+                  "label": "Against the Koga-ryu"
+                },
+                {
+                  "id": "m-showdown-in-sakamoto",
+                  "label": "Showdown in Sakamoto"
+                },
+                {
+                  "id": "m-the-bad-brother",
+                  "label": "The Bad Brother"
+                },
+                {
+                  "id": "m-missing-missive",
+                  "label": "Missing Missive"
+                },
+                {
+                  "id": "m-the-rising-tide",
+                  "label": "The Rising Tide"
+                },
+                {
+                  "id": "m-inside-help",
+                  "label": "Inside Help"
+                },
+                {
+                  "id": "m-lost-honor",
+                  "label": "Lost Honor"
+                },
+                {
+                  "id": "m-a-talk-with-a-lady",
+                  "label": "A Talk with a Lady"
+                },
+                {
+                  "id": "m-nagahama-black-powder",
+                  "label": "Nagahama Black Powder"
+                },
+                {
+                  "id": "m-a-prayer-for-omi",
+                  "label": "A Prayer for Omi"
+                },
+                {
+                  "id": "m-the-price-of-rice",
+                  "label": "The Price of Rice"
+                },
+                {
+                  "id": "m-the-wheel-unmasked",
+                  "label": "The Wheel Unmasked"
+                },
+                {
+                  "id": "m-the-rengakai",
+                  "label": "The Rengakai"
+                },
+                {
+                  "id": "m-losing-hand",
+                  "label": "Losing Hand"
+                },
+                {
+                  "id": "m-the-scent-of-war",
+                  "label": "The Scent of War"
+                },
+                {
+                  "id": "m-a-peculiar-guest",
+                  "label": "A Peculiar Guest"
+                },
+                {
+                  "id": "m-spring-and-fall",
+                  "label": "Spring and Fall"
+                },
+                {
+                  "id": "m-a-voice-in-anger",
+                  "label": "A Voice in Anger"
+                },
+                {
+                  "id": "m-astray",
+                  "label": "Astray"
+                },
+                {
+                  "id": "m-brothers-in-arms",
+                  "label": "Brothers in Arms"
+                },
+                {
+                  "id": "m-of-my-enemy",
+                  "label": "Of My Enemy"
+                },
+                {
+                  "id": "m-broken-horn",
+                  "label": "Broken Horn"
+                },
+                {
+                  "id": "m-a-chance-encounter",
+                  "label": "A Chance Encounter"
+                },
+                {
+                  "id": "m-temple-stories",
+                  "label": "Temple Stories"
+                },
+                {
+                  "id": "m-restless-spirits",
+                  "label": "Restless Spirits"
+                },
+                {
+                  "id": "m-the-lost-envoys",
+                  "label": "The Lost Envoys"
+                },
+                {
+                  "id": "m-darkness-falls",
+                  "label": "Darkness Falls"
+                },
+                {
+                  "id": "m-red-walls",
+                  "label": "Red Walls"
+                },
+                {
+                  "id": "m-chef-hong",
+                  "label": "Chef Hong"
+                },
+                {
+                  "id": "m-smuggler-s-gambit",
+                  "label": "Smuggler's Gambit"
+                },
+                {
+                  "id": "m-revenge",
+                  "label": "Revenge"
+                },
+                {
+                  "id": "m-the-music",
+                  "label": "The Music"
+                },
+                {
+                  "id": "m-the-performer",
+                  "label": "The Performer"
+                },
+                {
+                  "id": "m-before-the-fall",
+                  "label": "Before the Fall"
+                },
+                {
+                  "id": "m-wolves-and-foxes",
+                  "label": "Wolves and Foxes"
+                },
+                {
+                  "id": "m-the-peasant-who-would-be-king",
+                  "label": "The Peasant Who Would Be King"
+                },
+                {
+                  "id": "m-topple-the-traitor",
+                  "label": "Topple the Traitor"
+                },
+                {
+                  "id": "m-the-man-behind-the-mask",
+                  "label": "The Man Behind the Mask"
+                }
+              ],
+              "note": "Objectif : vaincre les 12 Shinbakufu."
+            },
+            {
+              "id": "acte-3",
+              "title": "Missions · Acte 3",
+              "items": [
+                {
+                  "id": "m-raise-a-cup",
+                  "label": "Raise a Cup"
+                },
+                {
+                  "id": "m-dark-waves",
+                  "label": "Dark Waves"
+                },
+                {
+                  "id": "m-black-ships",
+                  "label": "Black Ships"
+                },
+                {
+                  "id": "m-my-name-is-yasuke",
+                  "label": "My Name is Yasuke"
+                },
+                {
+                  "id": "m-the-path-he-walks",
+                  "label": "The Path He Walks"
+                },
+                {
+                  "id": "m-fighting-for-the-cause",
+                  "label": "Fighting for the Cause"
+                },
+                {
+                  "id": "m-the-silver-queen",
+                  "label": "The Silver Queen"
+                },
+                {
+                  "id": "m-a-promise",
+                  "label": "A Promise"
+                },
+                {
+                  "id": "m-end-of-the-line",
+                  "label": "End of the Line"
+                },
+                {
+                  "id": "m-eyes-on-the-future",
+                  "label": "Eyes on the Future"
+                },
+                {
+                  "id": "m-a-different-kind-of-samurai",
+                  "label": "A Different Kind of Samurai"
+                },
+                {
+                  "id": "m-secrets-of-the-blade",
+                  "label": "Secrets of the Blade"
+                },
+                {
+                  "id": "m-the-meaning-of-the-blade",
+                  "label": "The Meaning of the Blade"
+                },
+                {
+                  "id": "m-soup-for-sorin",
+                  "label": "Soup for Sorin"
+                },
+                {
+                  "id": "m-the-pilgrimage",
+                  "label": "The Pilgrimage"
+                },
+                {
+                  "id": "m-leaving-a-mark",
+                  "label": "Leaving a Mark"
+                }
+              ],
+              "note": "Objectif : terminer les arcs Junjiro, Yasuke et Naoe. Quêtes débloquées progressivement par le changement de saison."
+            },
+            {
+              "id": "epilogue",
+              "title": "Missions · Épilogue",
+              "items": [
+                {
+                  "id": "m-out-of-the-shadows",
+                  "label": "Out of the Shadows"
+                }
+              ],
+              "note": "La plupart des quêtes principales se font dans un ordre assez libre à l'intérieur de chaque acte."
+            },
+            {
+              "id": "opportunites",
+              "title": "Contrats et Opportunités · Opportunités",
+              "note": "Via les Kakurega, une fois le repaire construit. 2 Opportunités par province : elles signalent des points d'intérêt non découverts (marchands, coffres légendaires, sanctuaires, châteaux, temples, Kakurega).",
+              "items": [
+                {
+                  "id": "opp-izumi-settsu-1",
+                  "label": "Izumi Settsu · Opportunité 1",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "opp-izumi-settsu-2",
+                  "label": "Izumi Settsu · Opportunité 2",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "opp-yamashiro-1",
+                  "label": "Yamashiro · Opportunité 1",
+                  "zone": "yamashiro"
+                },
+                {
+                  "id": "opp-yamashiro-2",
+                  "label": "Yamashiro · Opportunité 2",
+                  "zone": "yamashiro"
+                },
+                {
+                  "id": "opp-omi-1",
+                  "label": "Omi · Opportunité 1",
+                  "zone": "omi"
+                },
+                {
+                  "id": "opp-omi-2",
+                  "label": "Omi · Opportunité 2",
+                  "zone": "omi"
+                },
+                {
+                  "id": "opp-iga-1",
+                  "label": "Iga · Opportunité 1",
+                  "zone": "iga"
+                },
+                {
+                  "id": "opp-iga-2",
+                  "label": "Iga · Opportunité 2",
+                  "zone": "iga"
+                },
+                {
+                  "id": "opp-harima-1",
+                  "label": "Harima · Opportunité 1",
+                  "zone": "harima"
+                },
+                {
+                  "id": "opp-harima-2",
+                  "label": "Harima · Opportunité 2",
+                  "zone": "harima"
+                },
+                {
+                  "id": "opp-yamato-1",
+                  "label": "Yamato · Opportunité 1",
+                  "zone": "yamato"
+                },
+                {
+                  "id": "opp-yamato-2",
+                  "label": "Yamato · Opportunité 2",
+                  "zone": "yamato"
+                },
+                {
+                  "id": "opp-wakasa-1",
+                  "label": "Wakasa · Opportunité 1",
+                  "zone": "wakasa"
+                },
+                {
+                  "id": "opp-wakasa-2",
+                  "label": "Wakasa · Opportunité 2",
+                  "zone": "wakasa"
+                },
+                {
+                  "id": "opp-kii-1",
+                  "label": "Kii · Opportunité 1",
+                  "zone": "kii"
+                },
+                {
+                  "id": "opp-kii-2",
+                  "label": "Kii · Opportunité 2",
+                  "zone": "kii"
+                },
+                {
+                  "id": "opp-tamba-1",
+                  "label": "Tamba · Opportunité 1",
+                  "zone": "tamba"
+                },
+                {
+                  "id": "opp-tamba-2",
+                  "label": "Tamba · Opportunité 2",
+                  "zone": "tamba"
+                }
+              ]
+            },
+            {
+              "id": "contrats",
+              "title": "Contrats et Opportunités · Contrats réalisés",
+              "kind": "counters",
+              "items": [],
+              "note": "Répétables : 3 contrats actifs par province et par saison (camp à vider, chef à éliminer, coffre à voler, cargaison à détruire). Récompenses : Mon, matériaux, XP (environ 1000 à 2000+).",
+              "counters": [
+                {
+                  "id": "contrats",
+                  "label": "Contrats réalisés"
+                }
+              ]
+            },
+            {
+              "id": "chateaux",
+              "title": "Châteaux et forts",
+              "note": "Ceux où se trouve une pièce d'armure légendaire (liste pas exhaustive). Province d'après la géographie réelle, à vérifier en jeu ; sans province : à placer.",
+              "items": [
+                {
+                  "id": "c-akagi",
+                  "label": "Fort d'Akagi"
+                },
+                {
+                  "id": "c-amagasaki",
+                  "label": "Château d'Amagasaki",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "c-azuchi",
+                  "label": "Château d'Azuchi",
+                  "zone": "omi"
+                },
+                {
+                  "id": "c-fukuchiyama",
+                  "label": "Château de Fukuchiyama",
+                  "zone": "tamba"
+                },
+                {
+                  "id": "c-hanazono",
+                  "label": "Château d'Hanazono"
+                },
+                {
+                  "id": "c-hemeji",
+                  "label": "Château d'Hemeji",
+                  "zone": "harima"
+                },
+                {
+                  "id": "c-hijiyama",
+                  "label": "Fort d'Hijiyama"
+                },
+                {
+                  "id": "c-kameyama",
+                  "label": "Château de Kameyama",
+                  "zone": "tamba"
+                },
+                {
+                  "id": "c-kanegasaki",
+                  "label": "Château de Kanegasaki"
+                },
+                {
+                  "id": "c-kanki",
+                  "label": "Château de Kanki"
+                },
+                {
+                  "id": "c-katano",
+                  "label": "Château de Katano"
+                },
+                {
+                  "id": "c-koriyama",
+                  "label": "Château de Koriyama",
+                  "zone": "yamato"
+                },
+                {
+                  "id": "c-kunimiyama",
+                  "label": "Fort de Kunimiyama"
+                },
+                {
+                  "id": "c-miki",
+                  "label": "Château de Miki",
+                  "zone": "harima"
+                },
+                {
+                  "id": "c-miyazu",
+                  "label": "Château de Miyazu"
+                },
+                {
+                  "id": "c-nagahama",
+                  "label": "Château de Nagahama",
+                  "zone": "omi"
+                },
+                {
+                  "id": "c-nijo",
+                  "label": "Palais Nijo",
+                  "zone": "yamashiro"
+                },
+                {
+                  "id": "c-omizo",
+                  "label": "Château d'Omizo"
+                },
+                {
+                  "id": "c-osaka",
+                  "label": "Château d'Osaka",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "c-sakamoto",
+                  "label": "Château de Sakamoto",
+                  "zone": "omi"
+                },
+                {
+                  "id": "c-shoryuji",
+                  "label": "Château de Shoryuji",
+                  "zone": "yamashiro"
+                },
+                {
+                  "id": "c-takatsuki",
+                  "label": "Château de Takatsuki",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "c-takeda",
+                  "label": "Château de Takeda"
+                },
+                {
+                  "id": "c-tsuchibashi",
+                  "label": "Fort de Tsuchibashi"
+                },
+                {
+                  "id": "c-tsuruga",
+                  "label": "Château de Tsuruga"
+                },
+                {
+                  "id": "c-uda-matsuyama",
+                  "label": "Château d'Uda Matsuyama",
+                  "zone": "yamato"
+                },
+                {
+                  "id": "c-yamazaki",
+                  "label": "Château de Yamazaki",
+                  "zone": "yamashiro"
+                }
+              ]
+            },
+            {
+              "id": "collectibles",
+              "title": "Collectibles (22 types)",
+              "kind": "counters",
+              "items": [],
+              "note": "Un compteur par type et par province : choisis une province sur la carte. Total à saisir toi-même (la source ne le donne pas).",
+              "counters": [
+                {
+                  "id": "temples-pages-perdues",
+                  "label": "Temples (pages perdues)"
+                },
+                {
+                  "id": "sanctuaires-shrines",
+                  "label": "Sanctuaires (Shrines)"
+                },
+                {
+                  "id": "kuji-kiri",
+                  "label": "Kuji-kiri",
+                  "who": "naoe",
+                  "note": "22 requis pour le trophée"
+                },
+                {
+                  "id": "pistes-cachees-hidden-trails",
+                  "label": "Pistes cachées (Hidden Trails)",
+                  "who": "naoe"
+                },
+                {
+                  "id": "katas",
+                  "label": "Katas",
+                  "who": "yasuke",
+                  "note": "1 requis pour le trophée"
+                },
+                {
+                  "id": "tir-a-l-arc-a-cheval-horse-archery",
+                  "label": "Tir à l'arc à cheval (Horse Archery)",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "kofun",
+                  "label": "Kofun",
+                  "note": "1 requis pour le trophée ; certains nécessitent les capacités de grappin de Naoe"
+                },
+                {
+                  "id": "chateaux-castles",
+                  "label": "Châteaux (Castles)",
+                  "note": "Récompenses : XP, matériaux, équipement légendaire"
+                },
+                {
+                  "id": "coffres-legendaires",
+                  "label": "Coffres légendaires"
+                },
+                {
+                  "id": "blasons-kamon",
+                  "label": "Blasons Kamon",
+                  "note": "Objet de quête"
+                },
+                {
+                  "id": "peintures-kano",
+                  "label": "Peintures Kano",
+                  "note": "Objet de quête"
+                },
+                {
+                  "id": "objets-de-valeur",
+                  "label": "Objets de valeur",
+                  "note": "Objet de quête"
+                },
+                {
+                  "id": "statues-jizo",
+                  "label": "Statues Jizo",
+                  "note": "Objet de quête"
+                },
+                {
+                  "id": "cles",
+                  "label": "Clés"
+                },
+                {
+                  "id": "musique",
+                  "label": "Musique"
+                },
+                {
+                  "id": "marchands-d-equipement",
+                  "label": "Marchands d'équipement"
+                },
+                {
+                  "id": "marchands-de-port",
+                  "label": "Marchands de port"
+                },
+                {
+                  "id": "marchands-d-ornements",
+                  "label": "Marchands d'ornements"
+                },
+                {
+                  "id": "marchands-de-nourriture",
+                  "label": "Marchands de nourriture"
+                },
+                {
+                  "id": "points-de-vue-viewpoints",
+                  "label": "Points de vue (Viewpoints)"
+                },
+                {
+                  "id": "kakurega-repaires",
+                  "label": "Kakurega (repaires)"
+                },
+                {
+                  "id": "sumi-e-legendaires",
+                  "label": "Sumi-e légendaires",
+                  "note": "5 requis pour le trophée ; 4 exclusifs à une saison"
+                }
+              ]
+            },
+            {
+              "id": "armures-naoe-coiffes",
+              "title": "Armures légendaires · Naoe · Coiffes",
+              "who": "naoe",
+              "items": [
+                {
+                  "id": "a-cerulean-guise-hood",
+                  "label": "Cerulean Guise Hood",
+                  "note": "Legacy Project",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-hidden-servant-hat",
+                  "label": "Hidden Servant Hat",
+                  "note": "coffre du château de Takeda",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-insurgent-hood",
+                  "label": "Insurgent Hood",
+                  "note": "Defiance Project",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-last-dance-of-the-onryo-mask",
+                  "label": "Last Dance of the Onryo Mask",
+                  "note": "Grotte de Yaobikuni",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-legendary-onna-musha-headband",
+                  "label": "Legendary Onna-musha Headband",
+                  "note": "coffre du château de Koriyama",
+                  "who": "naoe",
+                  "zone": "yamato"
+                },
+                {
+                  "id": "a-mamushi-snake-hood",
+                  "label": "Mamushi Snake Hood",
+                  "note": "coffre du château d'Omizo",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-master-assassin-hood",
+                  "label": "Master Assassin Hood",
+                  "note": "arc narratif des Shinbakufu",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-noh-masterstroke-mask",
+                  "label": "Noh Masterstroke Mask",
+                  "note": "Mont Koya",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-peasant-hat",
+                  "label": "Peasant Hat",
+                  "note": "coffre du château de Takatsuki",
+                  "who": "naoe",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "a-renaissance-hood",
+                  "label": "Renaissance Hood",
+                  "note": "Sanctuary Project",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-swift-shinobi-hood",
+                  "label": "Swift Shinobi Hood",
+                  "note": "coffre du fort de Kunimiyama",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-tools-master-mask",
+                  "label": "Tools Master Mask",
+                  "note": "coffre du château d'Amagasaki",
+                  "who": "naoe",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "a-weed-of-everlasting-love",
+                  "label": "Weed of Everlasting Love",
+                  "note": "quête \"Battle of the Bests\"",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-yurei-walker-hood",
+                  "label": "Yurei-Walker Hood",
+                  "note": "coffre du château de Yamazaki",
+                  "who": "naoe",
+                  "zone": "yamashiro"
+                }
+              ]
+            },
+            {
+              "id": "armures-naoe-tenues",
+              "title": "Armures légendaires · Naoe · Tenues",
+              "who": "naoe",
+              "items": [
+                {
+                  "id": "a-cerulean-guise-kosode",
+                  "label": "Cerulean Guise Kosode",
+                  "note": "Legacy Project",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-hidden-servant-kosode",
+                  "label": "Hidden Servant Kosode",
+                  "note": "coffre du château de Kameyama",
+                  "who": "naoe",
+                  "zone": "tamba"
+                },
+                {
+                  "id": "a-insurgent-robes",
+                  "label": "Insurgent Robes",
+                  "note": "Defiance Project",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-last-dance-of-the-onryo-robe",
+                  "label": "Last Dance of the Onryo Robe",
+                  "note": "zone de la Tombe des Trois Empereurs",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-legendary-onna-musha-kosode",
+                  "label": "Legendary Onna-musha Kosode",
+                  "note": "coffre du château d'Uda Matsuyama",
+                  "who": "naoe",
+                  "zone": "yamato"
+                },
+                {
+                  "id": "a-mamushi-snake-robes",
+                  "label": "Mamushi Snake Robes",
+                  "note": "coffre du château de Nagahama",
+                  "who": "naoe",
+                  "zone": "omi"
+                },
+                {
+                  "id": "a-master-assassin-gear",
+                  "label": "Master Assassin Gear",
+                  "note": "arc narratif des Shinbakufu",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-noh-masterstroke-costume",
+                  "label": "Noh Masterstroke Costume",
+                  "note": "Rivage de Sezar Oni",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-peasant-clothes",
+                  "label": "Peasant Clothes",
+                  "note": "coffre du château d'Osaka",
+                  "who": "naoe",
+                  "zone": "izumi-settsu"
+                },
+                {
+                  "id": "a-renaissance-robes",
+                  "label": "Renaissance Robes",
+                  "note": "Sanctuary Project",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-tools-master-gear",
+                  "label": "Tools Master Gear",
+                  "note": "coffre du château de Katano",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-swift-shinobi-robes",
+                  "label": "Swift Shinobi Robes",
+                  "note": "coffre du fort de Hijiyama",
+                  "who": "naoe"
+                },
+                {
+                  "id": "a-yurei-walker-robes",
+                  "label": "Yurei-Walker Robes",
+                  "note": "coffre du château de Shoryuji",
+                  "who": "naoe",
+                  "zone": "yamashiro"
+                }
+              ]
+            },
+            {
+              "id": "armures-yasuke-casques",
+              "title": "Armures légendaires · Yasuke · Casques",
+              "who": "yasuke",
+              "items": [
+                {
+                  "id": "a-cerulean-guise-mask",
+                  "label": "Cerulean Guise Mask",
+                  "note": "Projects",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-defense-master-headwrap",
+                  "label": "Defense Master Headwrap",
+                  "note": "coffre du château de Miki",
+                  "who": "yasuke",
+                  "zone": "harima"
+                },
+                {
+                  "id": "a-destroyer-samurai-helmet",
+                  "label": "Destroyer Samurai Helmet",
+                  "note": "quête \"Fighting for the Cause\"",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-elegant-samurai-hat",
+                  "label": "Elegant Samurai Hat",
+                  "note": "Camp de Yama",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-extravagant-kabukimono-headgear",
+                  "label": "Extravagant Kabukimono Headgear",
+                  "note": "Chutes de Narutaki",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-headband-of-super-ultra-toughness",
+                  "label": "Headband of Super Ultra Toughness",
+                  "note": "quête \"Battle of the Bests\"",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-helmet-of-the-legendary-samurai",
+                  "label": "Helmet of the Legendary Samurai",
+                  "note": "coffre du fort de Tsuchibashi",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-kasa-of-the-legendary-ronin",
+                  "label": "Kasa of the Legendary Ronin",
+                  "note": "coffre du château de Fukuchiyama",
+                  "who": "yasuke",
+                  "zone": "tamba"
+                },
+                {
+                  "id": "a-mark-of-control-helmet",
+                  "label": "Mark of Control Helmet",
+                  "note": "Mnemosyne Project",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-master-archer-headband",
+                  "label": "Master Archer Headband",
+                  "note": "coffre du château de Kanegasaki",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-protector-s-helmet",
+                  "label": "Protector's Helmet",
+                  "note": "coffre du château de Hanazono",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-samurai-daimyo-helmet-of-legend",
+                  "label": "Samurai Daimyo Helmet of Legend",
+                  "note": "Chutes de Nagusano",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-ship-captain-s-mask",
+                  "label": "Ship Captain's Mask",
+                  "note": "coffre du château d'Azuchi",
+                  "who": "yasuke",
+                  "zone": "omi"
+                }
+              ]
+            },
+            {
+              "id": "armures-yasuke-tenues",
+              "title": "Armures légendaires · Yasuke · Tenues",
+              "who": "yasuke",
+              "items": [
+                {
+                  "id": "a-armor-of-the-legendary-samurai",
+                  "label": "Armor of the Legendary Samurai",
+                  "note": "coffre du fort d'Akagi",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-cerulean-guise-armor",
+                  "label": "Cerulean Guise Armor",
+                  "note": "Projects",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-defense-master-clothing",
+                  "label": "Defense Master Clothing",
+                  "note": "coffre du château d'Hemeji",
+                  "who": "yasuke",
+                  "zone": "harima"
+                },
+                {
+                  "id": "a-destroyer-samurai-armor",
+                  "label": "Destroyer Samurai Armor",
+                  "note": "quête \"Fighting for the Cause\"",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-elegant-samurai-outfit",
+                  "label": "Elegant Samurai Outfit",
+                  "note": "Kofun Megalithic Vault",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-extravagant-kabukimono-outfit",
+                  "label": "Extravagant Kabukimono Outfit",
+                  "note": "Village de pêcheurs de Yura",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-mark-of-control-armor",
+                  "label": "Mark of Control Armor",
+                  "note": "Mnemosyne Project",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-master-archer-outfit",
+                  "label": "Master Archer Outfit",
+                  "note": "coffre du château de Tsuruga",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-outfit-of-the-legendary-ronin",
+                  "label": "Outfit of the Legendary Ronin",
+                  "note": "coffre du château de Miyazu",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-protector-s-armor",
+                  "label": "Protector's Armor",
+                  "note": "coffre du Palais Nijo",
+                  "who": "yasuke",
+                  "zone": "yamashiro"
+                },
+                {
+                  "id": "a-samurai-daimyo-armor-of-legend",
+                  "label": "Samurai Daimyo Armor of Legend",
+                  "note": "coffre du château de Kanki",
+                  "who": "yasuke"
+                },
+                {
+                  "id": "a-ship-captain-s-gear",
+                  "label": "Ship Captain's Gear",
+                  "note": "coffre du château de Sakamoto",
+                  "who": "yasuke",
+                  "zone": "omi"
+                }
+              ]
+            }
+          ],
           "map": {
             "image": null,
-            "width": null,
-            "height": null,
-            "zones": []
-          }
+            "width": 600,
+            "height": 520,
+            "zones": [
+              {
+                "id": "izumi-settsu",
+                "name": "Izumi Settsu",
+                "label": "1. Izumi Settsu · niv. 1",
+                "points": [
+                  [
+                    150,
+                    222
+                  ],
+                  [
+                    252,
+                    192
+                  ],
+                  [
+                    302,
+                    282
+                  ],
+                  [
+                    292,
+                    402
+                  ],
+                  [
+                    202,
+                    420
+                  ],
+                  [
+                    160,
+                    332
+                  ]
+                ]
+              },
+              {
+                "id": "yamashiro",
+                "name": "Yamashiro",
+                "label": "2. Yamashiro · niv. 10",
+                "points": [
+                  [
+                    252,
+                    120
+                  ],
+                  [
+                    400,
+                    140
+                  ],
+                  [
+                    420,
+                    262
+                  ],
+                  [
+                    302,
+                    282
+                  ],
+                  [
+                    252,
+                    192
+                  ]
+                ]
+              },
+              {
+                "id": "omi",
+                "name": "Omi",
+                "label": "3. Omi · niv. 18",
+                "points": [
+                  [
+                    420,
+                    22
+                  ],
+                  [
+                    562,
+                    40
+                  ],
+                  [
+                    572,
+                    262
+                  ],
+                  [
+                    420,
+                    262
+                  ],
+                  [
+                    400,
+                    140
+                  ]
+                ]
+              },
+              {
+                "id": "iga",
+                "name": "Iga",
+                "label": "4. Iga · niv. 23",
+                "points": [
+                  [
+                    420,
+                    262
+                  ],
+                  [
+                    572,
+                    262
+                  ],
+                  [
+                    562,
+                    372
+                  ],
+                  [
+                    432,
+                    402
+                  ]
+                ]
+              },
+              {
+                "id": "harima",
+                "name": "Harima",
+                "label": "5. Harima · niv. 23",
+                "points": [
+                  [
+                    20,
+                    182
+                  ],
+                  [
+                    150,
+                    222
+                  ],
+                  [
+                    160,
+                    332
+                  ],
+                  [
+                    30,
+                    342
+                  ]
+                ]
+              },
+              {
+                "id": "yamato",
+                "name": "Yamato",
+                "label": "6. Yamato · niv. 29",
+                "points": [
+                  [
+                    302,
+                    282
+                  ],
+                  [
+                    420,
+                    262
+                  ],
+                  [
+                    432,
+                    402
+                  ],
+                  [
+                    302,
+                    422
+                  ]
+                ]
+              },
+              {
+                "id": "wakasa",
+                "name": "Wakasa",
+                "label": "7. Wakasa · niv. 29",
+                "points": [
+                  [
+                    232,
+                    22
+                  ],
+                  [
+                    420,
+                    22
+                  ],
+                  [
+                    400,
+                    140
+                  ],
+                  [
+                    252,
+                    120
+                  ],
+                  [
+                    242,
+                    98
+                  ]
+                ]
+              },
+              {
+                "id": "kii",
+                "name": "Kii",
+                "label": "8. Kii · niv. 35",
+                "points": [
+                  [
+                    202,
+                    420
+                  ],
+                  [
+                    292,
+                    402
+                  ],
+                  [
+                    302,
+                    422
+                  ],
+                  [
+                    432,
+                    402
+                  ],
+                  [
+                    562,
+                    372
+                  ],
+                  [
+                    542,
+                    502
+                  ],
+                  [
+                    222,
+                    502
+                  ]
+                ]
+              },
+              {
+                "id": "tamba",
+                "name": "Tamba",
+                "label": "9. Tamba · niv. 35",
+                "points": [
+                  [
+                    60,
+                    62
+                  ],
+                  [
+                    232,
+                    22
+                  ],
+                  [
+                    242,
+                    98
+                  ],
+                  [
+                    252,
+                    192
+                  ],
+                  [
+                    150,
+                    222
+                  ],
+                  [
+                    60,
+                    182
+                  ]
+                ]
+              }
+            ],
+            "note": "Carte schématique (géographie réelle des provinces). Numéros : ordre de progression recommandé."
+          },
+          "characters": [
+            {
+              "id": "naoe",
+              "name": "Naoe"
+            },
+            {
+              "id": "yasuke",
+              "name": "Yasuke"
+            }
+          ]
         },
         {
           "id": "shadows-awaji",

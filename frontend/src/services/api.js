@@ -71,6 +71,7 @@ export default {
   getAssassins: () => client.get('/assassins').then(data),
   getAssassinsFresque: () => client.get('/assassins/fresque').then(data),
   // key = "<id du jeu>/<id de l'element>" ; renvoie le catalogue a jour
+  setAssassinsCounter: body => client.put('/assassins/counter', body).then(data),
   setAssassinsProgress: (key, done) => client.put('/assassins/progress', { key, done }).then(data),
 
   getPokedexStatus: () => client.get('/pokemon/status').then(data),

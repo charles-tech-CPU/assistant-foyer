@@ -69,13 +69,64 @@
       <template v-if="game">
         <AcMap :map="game.map" :selected="zone" @select="zone = $event" />
 
-        <h4>Checklist</h4>
+        <div class="check-head">
+          <h4>Checklist</h4>
+          <!-- Jeu a deux personnages (Shadows) : ce qui ne concerne que l'un d'eux est marque, et filtrable -->
+          <div v-if="game.characters?.length" class="who-filter" role="group" aria-label="Personnage">
+            <button type="button" :class="{ active: !who }" :aria-pressed="!who" @click="who = null">Tous</button>
+            <button
+              v-for="c in game.characters"
+              :key="c.id"
+              type="button"
+              :class="['who-' + c.id, { active: who === c.id }]"
+              :aria-pressed="who === c.id"
+              @click="who = c.id"
+            >{{ c.name }} seulement</button>
+          </div>
+        </div>
         <p v-if="!game.checklist.length" class="muted">
           Checklist à venir : missions, séquences et collectibles de {{ game.title }}.
         </p>
         <section v-for="s in sections" :key="s.id" class="section">
-          <h5>{{ s.title }} <span class="muted small">{{ s.items.filter(i => i.done).length }} / {{ s.items.length }}</span></h5>
-          <ul class="items">
+          <h5>
+            {{ s.title }}
+            <span v-if="s.who" :class="['who', 'who-' + s.who]">{{ characterName(s.who) }}</span>
+            <span v-if="s.kind !== 'counters'" class="muted small">{{ s.items.filter(i => i.done).length }} / {{ s.items.length }}</span>
+          </h5>
+          <p v-if="s.note" class="muted small note">{{ s.note }}</p>
+
+          <!-- Compteurs par province : la province se choisit sur la carte -->
+          <template v-if="s.kind === 'counters'">
+            <p v-if="!zone" class="muted small">Touche une province sur la carte pour compter. Totaux de toutes les provinces :</p>
+            <ul class="counters">
+              <li v-for="c in s.counters" :key="c.id">
+                <span class="c-label">
+                  {{ c.label }}
+                  <span v-if="c.who" :class="['who', 'who-' + c.who]">{{ characterName(c.who) }}</span>
+                  <span v-if="c.note" class="muted small">· {{ c.note }}</span>
+                </span>
+                <span v-if="zone" class="c-edit">
+                  <button type="button" class="secondary step" :disabled="busy || !c.zones[zone].count" :aria-label="`${c.label} : un de moins`" @click="count(s, c, c.zones[zone].count - 1)">−</button>
+                  <strong>{{ c.zones[zone].count }}</strong>
+                  <button type="button" class="secondary step" :disabled="busy" :aria-label="`${c.label} : un de plus`" @click="count(s, c, c.zones[zone].count + 1)">+</button>
+                  <span class="muted">/</span>
+                  <input
+                    class="total"
+                    type="number"
+                    min="0"
+                    :value="c.zones[zone].total ?? ''"
+                    placeholder="?"
+                    :aria-label="`${c.label} : total dans la province`"
+                    :disabled="busy"
+                    @change="setTotal(s, c, $event.target.value)"
+                  />
+                </span>
+                <span v-else class="c-total">{{ c.count }} / {{ c.total ?? '?' }}</span>
+              </li>
+            </ul>
+          </template>
+
+          <ul v-else class="items">
             <li v-for="item in s.items" :key="item.id">
               <label>
                 <input
@@ -84,7 +135,11 @@
                   :disabled="busy"
                   @change="toggle(item, $event.target.checked)"
                 />
-                <span :class="{ done: item.done }">{{ item.label }}</span>
+                <span :class="{ done: item.done }">
+                  {{ item.label }}
+                  <span v-if="item.who && !s.who" :class="['who', 'who-' + item.who]">{{ characterName(item.who) }}</span>
+                  <span v-if="item.note" class="muted small">· {{ item.note }}</span>
+                </span>
               </label>
             </li>
           </ul>
@@ -134,13 +189,20 @@ watch(tab, async t => {
 
 const era = computed(() => data.value?.eras.find(e => e.id === eraId.value) ?? null)
 const game = computed(() => era.value?.games.find(g => g.id === gameId.value) ?? null)
-// Sections de la checklist, limitees a la zone choisie sur la carte
+const who = ref(null) // personnage choisi (Shadows : Naoe ou Yasuke), null = tous
+const characterName = id => game.value?.characters?.find(c => c.id === id)?.name ?? id
+// Concerne le personnage choisi : commun aux deux, ou propre a lui
+const forWho = x => !who.value || !x.who || x.who === who.value
+
+// Sections de la checklist, limitees a la zone choisie sur la carte et au personnage choisi
 const sections = computed(() => {
   if (!game.value) return []
-  if (!zone.value) return game.value.checklist
   return game.value.checklist
-    .map(s => ({ ...s, items: s.items.filter(i => i.zone === zone.value) }))
-    .filter(s => s.items.length)
+    .filter(forWho)
+    .map(s => s.kind === 'counters'
+      ? { ...s, counters: s.counters.filter(forWho) }
+      : { ...s, items: s.items.filter(i => forWho(i) && (!zone.value || i.zone === zone.value)) })
+    .filter(s => (s.kind === 'counters' ? s.counters.length : s.items.length))
 })
 
 function selectEra(id) {
@@ -150,6 +212,24 @@ function selectEra(id) {
 function selectGame(id) {
   gameId.value = id
   zone.value = null
+  who.value = null
+}
+
+async function saveCounter(section, counter, body) {
+  busy.value = true
+  error.value = ''
+  try {
+    data.value = await api.setAssassinsCounter({ key: `${game.value.id}/${section.id}/${counter.id}/${zone.value}`, ...body })
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible d\'enregistrer le compteur.')
+  } finally {
+    busy.value = false
+  }
+}
+const count = (s, c, n) => saveCounter(s, c, { count: Math.max(0, n) })
+function setTotal(s, c, raw) {
+  const n = Number.parseInt(raw, 10)
+  return saveCounter(s, c, Number.isNaN(n) ? { clear_total: true } : { total: Math.max(0, n) })
 }
 
 async function toggle(item, done) {
@@ -208,4 +288,19 @@ h5 { margin: 0 0 6px; font-size: 15px; }
 .done { text-decoration: line-through; color: var(--text-muted); }
 .small { font-size: 13px; }
 .fresque h3 { margin-top: 0; }
+.check-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.who-filter { display: flex; gap: 6px; flex-wrap: wrap; }
+.who-filter button { background: var(--surface); color: var(--text); border: 2px solid var(--border); padding: 6px 12px; }
+.who-filter button.active { border-color: #b91c1c; background: #fdecec; }
+/* Ce qui ne concerne qu'un personnage : pastille a sa couleur */
+.who { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: middle; color: #fff; }
+.who-naoe.who, .who-filter .who-naoe.active { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+.who-yasuke.who, .who-filter .who-yasuke.active { background: #b45309; color: #fff; border-color: #b45309; }
+.note { margin: -2px 0 8px; }
+.counters { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 4px; }
+.counters li { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.c-edit { display: flex; align-items: center; gap: 6px; }
+.step { width: 36px; height: 36px; padding: 0; font-size: 18px; }
+.total { width: 64px; }
+.c-total { font-weight: 700; white-space: nowrap; }
 </style>

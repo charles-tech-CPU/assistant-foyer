@@ -19,6 +19,13 @@ NowDep = Annotated[datetime, Depends(get_now)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
+class CounterIn(BaseModel):
+    key: str = Field(min_length=7, max_length=200)  # "<jeu>/<section>/<compteur>/<zone>"
+    count: int | None = Field(default=None, ge=0, le=9999)
+    total: int | None = Field(default=None, ge=0, le=9999)
+    clear_total: bool = False  # effacer le total saisi (redevient inconnu)
+
+
 class ProgressIn(BaseModel):
     key: str = Field(min_length=3, max_length=200)  # "<id du jeu>/<id de l'element>"
     done: bool
@@ -27,6 +34,16 @@ class ProgressIn(BaseModel):
 @router.get("")
 def get_catalog(session: SessionDep) -> dict:
     """Les epoques dans l'ordre du recit, leurs jeux (checklist, carte) et ce qui est deja coche."""
+    return assassins.view(session)
+
+
+@router.put("/counter", responses={404: {"description": "Compteur inconnu"}})
+def set_counter(body: CounterIn, session: SessionDep, now: NowDep) -> dict:
+    """Un compteur par type et par province (collectibles, contrats...) : nombre trouve et total saisi."""
+    try:
+        assassins.set_counter(session, body.key, now, body.count, body.total, body.clear_total)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=f"Compteur inconnu : {body.key}") from e
     return assassins.view(session)
 
 

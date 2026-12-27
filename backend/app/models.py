@@ -407,3 +407,14 @@ class AcProgress(Base):
 
     key: Mapped[str] = mapped_column(String(200), primary_key=True)  # "<id du jeu>/<id de l'element>"
     done_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AcCounter(Base):
+    """Un compteur Assassin's Creed (collectibles d'un type dans une province...), commun au foyer."""
+
+    __tablename__ = "ac_counter"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)  # "<jeu>/<section>/<compteur>/<zone>"
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int | None] = mapped_column(Integer, nullable=True)  # saisi a la main (inconnu : vide)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)

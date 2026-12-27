@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import AcProgress
+from app.models import AcCounter, AcProgress
 
 CATALOG = Path(__file__).with_name("catalog.json")
 FRESQUE_BLOCKS = {
@@ -83,15 +83,54 @@ def keys() -> set[str]:
     }
 
 
+def counter_keys() -> set[str]:
+    """Toutes les cles de compteur : "<jeu>/<section>/<compteur>/<zone de la carte>"."""
+    return {
+        f"{game['id']}/{section['id']}/{counter['id']}/{zone['id']}"
+        for era in catalog()["eras"]
+        for game in era["games"]
+        for section in game["checklist"]
+        for counter in section.get("counters", [])
+        for zone in game["map"]["zones"]
+    }
+
+
+def _with_counts(game: dict, section: dict, counts: dict[str, AcCounter]) -> dict:
+    """Une section "compteurs" : pour chaque compteur, ses valeurs par zone (province) et le total."""
+    if not section.get("counters"):
+        return section
+    counters = []
+    for counter in section["counters"]:
+        by_zone = {}
+        for zone in game["map"]["zones"]:
+            row = counts.get(f"{game['id']}/{section['id']}/{counter['id']}/{zone['id']}")
+            by_zone[zone["id"]] = {"count": row.count if row else 0, "total": row.total if row else None}
+        totals = [v["total"] for v in by_zone.values()]
+        counters.append(
+            {
+                **counter,
+                "zones": by_zone,
+                "count": sum(v["count"] for v in by_zone.values()),
+                "total": sum(totals) if all(t is not None for t in totals) else None,
+            }
+        )
+    return {**section, "counters": counters}
+
+
 def view(session: Session) -> dict:
     """Le catalogue, chaque element marque fait ou non, avec les totaux par jeu et par epoque."""
     done = set(session.scalars(select(AcProgress.key)).all())
+    counts = {row.key: row for row in session.scalars(select(AcCounter)).all()}
     eras = []
     for era in catalog()["eras"]:
         games = []
         for game in era["games"]:
             checklist = [
-                {**section, "items": [{**item, "done": _key(game, item) in done} for item in section["items"]]}
+                _with_counts(
+                    game,
+                    {**section, "items": [{**item, "done": _key(game, item) in done} for item in section["items"]]},
+                    counts,
+                )
                 for section in game["checklist"]
             ]
             items = [item for section in checklist for item in section["items"]]
@@ -105,6 +144,28 @@ def view(session: Session) -> dict:
             }
         )
     return {"eras": eras}
+
+
+def set_counter(
+    session: Session,
+    key: str,
+    now: datetime,
+    count: int | None = None,
+    total: int | None = None,
+    clear_total: bool = False,
+) -> None:
+    if key not in counter_keys():
+        raise KeyError(key)
+    row = session.get(AcCounter, key) or AcCounter(key=key, count=0, total=None)
+    if count is not None:
+        row.count = count
+    if total is not None:
+        row.total = total
+    if clear_total:
+        row.total = None
+    row.updated_at = now.replace(tzinfo=None)
+    session.add(row)
+    session.commit()
 
 
 def set_done(session: Session, key: str, done: bool, now: datetime) -> None:
