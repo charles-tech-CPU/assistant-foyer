@@ -428,7 +428,11 @@ def _question_devine(session: Session, generation: int | None, **_) -> dict:
 
 def _question_tout(session: Session, generation: int | None, **_) -> dict:
     answer = [p.id for p in _pool(session, None)]  # toujours tout le Pokedex, quelle que soit la generation
-    question = {"prompt": "Cite tous les Pokémon du Pokédex, toutes générations confondues !", "count": len(answer)}
+    question = {
+        "prompt": "Cite tous les Pokémon du Pokédex, toutes générations confondues !",
+        "count": len(answer),
+        "dex": answer,  # grille facon Pokedex, dans l'ordre national
+    }
     return _new_state(question, answer)
 
 
@@ -823,7 +827,7 @@ def view(session: Session, round_: QuizRound) -> dict:
         "mode": round_.mode,
         "label": mode["label"],
         "kind": kind,
-        "question": state["question"],
+        "question": _question_view(round_, state),
         "hints": state["hints"],
         "availableHints": [{"kind": h, "label": HINTS[h]} for h in mode["hints"] if kind == "list" or h not in taken],
         "hintCost": HINT_COST,
@@ -861,6 +865,14 @@ def view(session: Session, round_: QuizRound) -> dict:
         result["saved"] = True
         result["byGeneration"] = _by_generation(session, state)
     return result
+
+
+def _question_view(round_: QuizRound, state: dict) -> dict:
+    """La question ; une partie "Tous les Pokemon" commencee avant la grille du Pokedex la recoit aussi."""
+    question = state["question"]
+    if round_.mode == "tout" and "dex" not in question:
+        return {**question, "dex": sorted(state["answer"])}
+    return question
 
 
 def _cell_view(state: dict, cell: int, pokemons: dict[int, Pokemon], finished: bool) -> dict:

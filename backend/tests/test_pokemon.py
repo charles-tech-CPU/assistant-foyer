@@ -618,9 +618,10 @@ def test_import_ligne_de_commande(settings, monkeypatch, tmp_path, mock_http, ca
     assert "100 Pokemon importes." in out
 
 
-def test_tous_les_pokemon_garde_et_repris(client, pokedex, pick):
+def test_tous_les_pokemon_garde_et_repris(client, session, pokedex, pick):
     r = start(client, "tout", generation=2)  # la generation choisie ne compte pas : tout le Pokedex
     assert r["question"]["count"] == 15
+    assert r["question"]["dex"] == [1, 2, 3, 4, 5, 6, 7, 25, 29, 32, 122, 133, 134, 135, 172]  # ordre national
     assert r["saved"] is True
     assert r["byGeneration"] == [
         {"generation": 1, "found": 0, "total": 14},
@@ -639,6 +640,14 @@ def test_tous_les_pokemon_garde_et_repris(client, pokedex, pick):
     r = hint(client, again, "number")
     assert r["points"] == 1  # un indice coute 1 point
     assert start(client, "tout", person=WIFE)["id"] != r["id"]  # chacun sa partie
+
+    # Partie commencee avant la grille (question sans "dex") : la grille s'affiche quand meme.
+    row = session.get(QuizRound, r["id"])
+    state = json.loads(row.state)
+    del state["question"]["dex"]
+    row.state = json.dumps(state)
+    session.commit()
+    assert client.get(f"/api/pokemon/rounds/{r['id']}").json()["question"]["dex"][-1] == 172
 
     # "J'ai fini" : la partie est close ; la suivante repart de zero.
     done = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()

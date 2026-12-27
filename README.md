@@ -158,7 +158,7 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer --evolutions 
 | Duel de stats | Deux Pokémon : plus de PV, d'Attaque, plus rapide, plus grand, plus lourd… (jamais d'égalité) | 1 |
 | Évolutions | « En quoi évolue X ? » (toute évolution acceptée) ou « De quel Pokémon évolue X ? » | 4, −1 par indice ou erreur |
 | L'intrus | Quatre Pokémon, trois partagent un type | 2 (−1 si on demande le type commun) |
-| Tous les Pokémon | Citer l'intégralité du Pokédex, toutes générations ; la partie est **gardée** (on la reprend à chaque visite, progression par génération) jusqu'à « J'ai fini » | 1 par Pokémon, comptés au fur et à mesure |
+| Tous les Pokémon | Citer l'intégralité du Pokédex, toutes générations, dans la même grille façon Pokédex (une case par numéro national) ; la partie est **gardée** (on la reprend à chaque visite, progression par génération) jusqu'à « J'ai fini » | 1 par Pokémon, comptés au fur et à mesure |
 | Pokémorpion | Grille 3 × 3 : pour chaque case, un Pokémon qui respecte le critère de sa ligne **et** celui de sa colonne ; chaque Pokémon ne sert qu'une fois | 1 à 5 par case selon la rareté, −1 par erreur dans la case (au moins 1) |
 
 **Pokémorpion** (`app/pokemon/grid.py`) : critères tirés au hasard parmi le type, simple ou double type, la génération,
