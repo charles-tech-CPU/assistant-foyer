@@ -330,7 +330,8 @@ recherches.
   mission, salaire, horaires, type de contrat, adresse, mail et téléphone de contact, date de candidature, statut et
   notes du Sheet. Les autres colonnes sont **gardées telles quelles** et affichées (`extra`).
 - Statut local, modifiable dans l'appli et gardé en base seulement : à postuler (par défaut), candidaté, entretien
-  obtenu, refusé, sans réponse, poste pourvu ou clos (et « pas intéressée », ancien statut). Notes locales. Filtres par
+  obtenu, refusé, sans réponse, poste pourvu ou clos (et « pas intéressée », ancien statut), plus « à vérifier
+  manuellement » (en ambre) pour une offre à regarder avant de la valider. Notes locales. Filtres par
   recherche et par statut.
 - Un CV (PDF, Word, OpenDocument, 10 Mo au plus), remplacé à chaque envoi, rangé dans `JOBSEARCH_DIR/jobsearch`.
 - API : `GET /api/jobsearch/status`, `POST /api/jobsearch/sync`, `GET /api/jobsearch/offers`,

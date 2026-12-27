@@ -192,7 +192,8 @@ def test_deux_recherches_lues_sur_drive(client, drive):
         "qse": "Recherche emploi (modifié le 2026-12-20)",
         "autre": "Recherche emploi - autre secteur (modifié le 2026-12-21)",
     }
-    assert st["statuses"][0] == "à postuler" and len(st["statuses"]) == 7
+    assert st["statuses"][0] == "à postuler" and len(st["statuses"]) == 8
+    assert st["statuses"][1] == "à vérifier manuellement"
     # Le Sheet le plus recent seulement, exporte en CSV ; la requete vise le titre exact.
     assert drive["q2"].called and drive["files"].calls[0].request.url.params["orderBy"] == "modifiedTime desc"
     assert drive["files"].calls[0].request.headers["Authorization"] == "Bearer acc"

@@ -62,7 +62,7 @@
       <p v-if="loaded && !shown.length" class="muted">Aucune offre ici.</p>
 
       <ul class="offers">
-        <li v-for="o in shown" :key="o.id" class="offer">
+        <li v-for="o in shown" :key="o.id" class="offer" :class="{ 'to-check': statusOf(o) === 'à vérifier manuellement' }">
           <div class="top">
             <div>
               <span v-if="o.origin" class="origin">{{ originLabel(o.origin) }}</span>
@@ -148,7 +148,7 @@ const sheets = computed(() => Object.values(state.value?.sheets ?? {}))
 const originLabel = value => state.value?.origins?.find(o => o.value === value)?.label ?? value
 const statusOf = o => o.localStatus || DEFAULT_STATUS
 const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1)
-const statusClass = s => ({ 'candidaté': 'sent', 'entretien obtenu': 'good', 'refusé': 'no', 'poste pourvu ou clos': 'no', 'pas intéressée': 'no' })[s] ?? ''
+const statusClass = s => ({ 'à vérifier manuellement': 'check', 'candidaté': 'sent', 'entretien obtenu': 'good', 'refusé': 'no', 'poste pourvu ou clos': 'no', 'pas intéressée': 'no' })[s] ?? ''
 
 const matches = (o, byOrigin, byStatus) =>
   (byOrigin === 'all' || o.origin === byOrigin) && (byStatus === 'all' || statusOf(o) === byStatus)
@@ -245,6 +245,9 @@ button:hover:not(:disabled) { transform: none; filter: none; }
 .states { display: flex; flex-wrap: wrap; gap: 6px; }
 .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .status select { min-height: 36px; padding: 4px 10px; font-size: 14px; font-weight: 600; border-radius: 999px; }
+/* A verifier a la main : liseré ambre sur la carte, pour la distinguer des offres "à postuler" */
+.offer.to-check { border-left: 4px solid #d97706; background: #fffbeb; }
+select.check { border-color: #d97706; background: #fffbeb; color: #92400e; }
 select.sent { border-color: #15803d; background: #f0fdf4; color: #166534; }
 select.good { border-color: #1d4ed8; background: #eff6ff; color: #1e3a8a; }
 select.no { border-color: #9ca3af; background: #f3f4f6; color: #4b5563; }

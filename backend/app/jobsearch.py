@@ -61,6 +61,7 @@ SHEET_FIELDS = list(dict.fromkeys(COLUMNS.values()))
 # Statuts locaux (vide = a postuler). "pas intéressée" : ancien statut, garde pour les offres deja marquees.
 LOCAL_STATUSES = (
     "à postuler",
+    "à vérifier manuellement",  # offre douteuse a regarder avant de la valider "à postuler"
     "candidaté",
     "entretien obtenu",
     "refusé",
