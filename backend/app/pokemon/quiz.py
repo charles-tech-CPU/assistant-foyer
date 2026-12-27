@@ -883,7 +883,32 @@ def view(session: Session, round_: QuizRound) -> dict:
     if round_.mode in SAVED_MODES:
         result["saved"] = True
         result["byGeneration"] = _by_generation(session, state)
+    if result["question"].get("dex"):
+        result["dexHints"] = _dex_hints(session, result["question"]["dex"], set(state["found"]))
     return result
+
+
+STAGES = ("Base", "Évolution 1", "Évolution 2")
+
+
+def _dex_hints(session: Session, dex: list[int], found: set[int]) -> dict[str, dict]:
+    """Grille du Pokedex : pour chaque case pas encore trouvee, le stade d'evolution (position dans la chaine)
+    et les types dans l'ordre (type 1, puis type 2 s'il existe). Gratuits : affiches d'office."""
+    rows = session.execute(select(Pokemon.id, Pokemon.evolves_from, Pokemon.type1, Pokemon.type2)).all()
+    parent = {r.id: r.evolves_from for r in rows}
+    by_id = {r.id: r for r in rows}
+    hints = {}
+    for p_id in dex:
+        if p_id in found or p_id not in by_id:
+            continue
+        depth, cur = 0, parent.get(p_id)
+        while cur and depth < len(STAGES) - 1:
+            depth += 1
+            cur = parent.get(cur)
+        r = by_id[p_id]
+        types = [TYPES_FR.get(t, t) for t in (r.type1, r.type2) if t]
+        hints[str(p_id)] = {"stage": STAGES[depth], "types": types}
+    return hints
 
 
 def _question_view(round_: QuizRound, state: dict) -> dict:

@@ -176,7 +176,13 @@
           </li>
         </ul>
       </template>
-      <PokedexGrid v-if="round.question.dex" :dex="round.question.dex" :found-list="round.found" :solution="round.solution ?? []" />
+      <PokedexGrid
+        v-if="round.question.dex"
+        :dex="round.question.dex"
+        :found-list="round.found"
+        :solution="round.solution ?? []"
+        :hints="round.finished ? {} : round.dexHints ?? {}"
+      />
       <ul v-else class="chips">
         <li v-for="p in round.found" :key="p.id" class="chip">{{ p.name }}</li>
       </ul>

@@ -307,6 +307,18 @@ def test_toute_une_generation(client, pokedex, pick):
     assert scores(client)["generation"] == (2, 2, 2)
 
 
+def test_indices_de_la_grille(client, pokedex, pick):
+    r = start(client, "generation", generation=1)
+    hints = r["dexHints"]
+    assert hints["1"] == {"stage": "Base", "types": ["Plante", "Poison"]}  # type 1 puis type 2, dans l'ordre
+    assert hints["5"] == {"stage": "Évolution 1", "types": ["Feu"]}  # un seul type : pas de type 2
+    assert hints["6"] == {"stage": "Évolution 2", "types": ["Feu", "Vol"]}
+    assert hints["25"]["stage"] == "Évolution 1"  # Pikachu vient de Pichu
+    r = answer(client, r, "Salamèche")
+    assert "4" not in r["dexHints"]  # trouve : plus besoin d'indice
+    assert "dexHints" not in start(client, "qui")  # seulement les grilles du Pokedex
+
+
 def test_plusieurs_generations_cochees(client, pokedex, pick):
     r = start(client, "generation", generations=[2, 1])
     assert r["question"]["prompt"] == "Cite tous les Pokémon de toutes les générations."

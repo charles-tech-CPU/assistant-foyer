@@ -4,10 +4,15 @@
       v-for="id in dex"
       :key="id"
       class="slot"
-      :class="{ found: found.has(id), missed: !found.has(id) && missed.has(id) }"
+      :class="{ found: found.has(id), missed: !found.has(id) && missed.has(id), hinted: !shown(id) && hints[id] }"
       :title="label(id)"
     >
       <img v-if="shown(id)" :src="sprite(shown(id).imageUrl)" :alt="shown(id).name" loading="lazy" />
+      <!-- Pas encore trouve : stade d'evolution et types dans l'ordre, pour aider -->
+      <span v-else-if="hints[id]" class="hint">
+        <span class="stage">{{ hints[id].stage }}</span>
+        <span v-for="(t, i) in hints[id].types" :key="i" class="type">Type {{ i + 1 }} : {{ t }}</span>
+      </span>
       <span v-else class="ball" aria-hidden="true"></span>
       <span class="num">{{ id }}</span>
     </li>
@@ -23,7 +28,9 @@ import { computed } from 'vue'
 const props = defineProps({
   dex: { type: Array, required: true },
   foundList: { type: Array, default: () => [] },
-  solution: { type: Array, default: () => [] }
+  solution: { type: Array, default: () => [] },
+  // Indices par numero : { stage: 'Base' | 'Évolution 1' | 'Évolution 2', types: ['Feu', 'Vol'] }
+  hints: { type: Object, default: () => ({}) }
 })
 
 const found = computed(() => new Map(props.foundList.map(p => [p.id, p])))
@@ -34,7 +41,8 @@ const shown = id => found.value.get(id) ?? missed.value.get(id) ?? null
 const sprite = url => (url ? url.replace('/other/official-artwork/', '/') : '')
 const label = id => {
   const p = shown(id)
-  if (!p) return `N° ${id}`
+  const h = props.hints[id]
+  if (!p) return h ? `N° ${id} : ${h.stage}, ${h.types.map((t, i) => `type ${i + 1} ${t}`).join(', ')}` : `N° ${id}`
   return `N° ${id} : ${p.name}${found.value.has(id) ? '' : ' (oublié)'}`
 }
 </script>
@@ -45,7 +53,7 @@ const label = id => {
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 4px;
 }
 .slot {
@@ -58,6 +66,18 @@ const label = id => {
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
+.slot.hinted { aspect-ratio: auto; min-height: 76px; }
+.hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 3px 12px;
+  text-align: center;
+  line-height: 1.15;
+}
+.stage { font-size: 11px; font-weight: 800; color: var(--primary); }
+.type { font-size: 11px; color: var(--text); }
 .slot.found {
   background: var(--primary-soft);
   border-color: var(--primary);
