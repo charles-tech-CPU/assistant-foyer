@@ -88,6 +88,9 @@ class Settings(BaseSettings):
     fon_audio_dir: str = ""
     # Histoires de l'aventure de l'enfant, hors du depot (vide : sous-dossier "adventures" a cote de la base).
     adventures_dir: str = ""
+    # Fresque chronologique Assassin's Creed (texte personnel, hors du depot) : chemin du fichier JSON
+    # (vide : fresque/fresque.json a cote de la base, /data en prod).
+    ac_fresque_file: str = ""
 
     # Tri des mails Gmail (un seul compte, connecte depuis la page Mails) : application OAuth "Web" de Google Cloud.
     # Vides = fonctionnalite non configuree. L'adresse de retour doit etre declaree telle quelle chez Google.

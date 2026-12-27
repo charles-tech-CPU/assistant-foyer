@@ -183,14 +183,30 @@ précises demandent un import `--evolutions` postérieur à l'ajout du tableau.
 Onglet **Assassin's Creed** : les 14 époques de la fresque personnelle, dans l'ordre du récit (Odyssey, 431-422 av.
 J.-C. → Chronicles: Russia, 1918). Chaque époque regroupe ses jeux et DLC (Ezio : AC II, Brotherhood, Revelations ;
 Caraïbes : Black Flag, Freedom Cry…), chacun avec sa **checklist** (sections de missions, séquences, collectibles) et
-sa **carte interactive** (image et zones cliquables : toucher une zone filtre la checklist). Une section à part
-**Fresque chronologique** est réservée aux liens entre jeux, héros, antagonistes et lignées.
+sa **carte interactive** (image et zones cliquables : toucher une zone filtre la checklist). La section
+**Fresque chronologique** affiche la fresque personnelle (voir plus bas).
 
 - Le contenu est **écrit dans le code** (`backend/app/assassins/catalog.json`, format décrit dans son champ `_doc`) et se
   remplit jeu par jeu ; checklists et cartes sont vides pour l'instant.
 - La progression est **commune au foyer** (table `ac_progress`, une ligne par élément coché, clé
   `<id du jeu>/<id de l'élément>` : ne jamais changer un id déjà utilisé). `GET /api/assassins`,
   `PUT /api/assassins/progress` (`{key, done}`).
+
+### Fresque chronologique (texte personnel, hors du dépôt)
+
+Le dépôt est public : la fresque elle-même n'y est **jamais**. Seul l'affichage y est (`AcFresque.vue`, `AcRich.vue`) ;
+le contenu est **un fichier JSON déposé sur le serveur**, servi par `GET /api/assassins/fresque` (404 tant qu'il
+n'est pas déposé, 500 s'il est mal formé ; relu dès qu'il change, sans redémarrage).
+
+- Emplacement : `AC_FRESQUE_FILE`, sinon `fresque/fresque.json` à côté de la base, soit dans le conteneur
+  `/data/fresque/fresque.json` (sur le serveur : `/var/lib/assistant-foyer/fresque/fresque.json`).
+- Format : `{title, lede, eras: [{name, dates, color}], sections: [{id, title, blocks}]}`, blocs `p`, `note`, `warn`
+  (mise en garde), `h3`, `threads` (fil rouge), `chain` (lignée : générations de cartes), `callout` (encadré, chaque
+  paragraphe pouvant être une mise en garde `warn: true`), `timeline` (frise, filtrable par jeu et par type),
+  `groups`, `table`, `quote`, `list`, `links`. Le texte riche est une liste `{t, b?, href?}` : jamais de HTML brut.
+- Le fichier est produit **une fois** depuis le PDF de la fresque par un convertisseur gardé hors du dépôt (dossier privé
+  `assistant-foyer-prive/fresque/` : `extract.py` puis `convert.py`). Les encadrés de mise en garde (« Je n'ai pas vu
+  cette parenté confirmée ailleurs », « Les wikis divergent… ») restent dans un encadré d'avertissement distinct.
 
 ## Apprentissage
 
@@ -399,6 +415,7 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `JOBSEARCH_DIR` | (dossier de la base, `/data` en prod) | où ranger le CV |
 | `FON_AUDIO_DIR` | (dossier de la base, `/data` en prod) | où ranger les enregistrements des corrections du fon (sous-dossier `fon-audio`) |
 | `ADVENTURES_DIR` | (`adventures` à côté de la base, `/data/adventures` en prod) | histoires de l'aventure de l'enfant (fichiers JSON, jamais dans le dépôt) |
+| `AC_FRESQUE_FILE` | (`fresque/fresque.json` à côté de la base, `/data/fresque/fresque.json` en prod) | fresque chronologique Assassin's Creed (JSON, jamais dans le dépôt) |
 | `JOBSEARCH_PERSON_NAME` | (vide) | prénom affiché sur la page (« CV de … »), à définir sur le serveur |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` | (vide) | identifiant OAuth « Application Web » de Google Cloud ; vides = tri des mails non configuré |
 | `GMAIL_REDIRECT_URI` | (vide) | adresse de retour OAuth, déclarée telle quelle chez Google (ex. `https://serveur-foyer.tail0af124.ts.net:8389/api/gmail/oauth/callback`) |

@@ -12,9 +12,55 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import Settings
 from app.models import AcProgress
 
 CATALOG = Path(__file__).with_name("catalog.json")
+FRESQUE_BLOCKS = {
+    "p",
+    "note",
+    "warn",
+    "h3",
+    "threads",
+    "chain",
+    "callout",
+    "timeline",
+    "groups",
+    "table",
+    "quote",
+    "list",
+    "links",
+}
+
+
+def fresque_path(settings: Settings) -> Path:
+    if settings.ac_fresque_file:
+        return Path(settings.ac_fresque_file)
+    return Path(settings.database_url.removeprefix("sqlite:///")).resolve().parent / "fresque" / "fresque.json"
+
+
+@cache
+def _read_fresque(path: str, mtime: float) -> dict:
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict) or not isinstance(data.get("sections"), list):
+        raise ValueError("pas de liste « sections »")
+    for section in data["sections"]:
+        unknown = {b.get("t") for b in section.get("blocks", [])} - FRESQUE_BLOCKS
+        if unknown:
+            raise ValueError(f"bloc inconnu dans « {section.get('title')} » : {', '.join(map(str, unknown))}")
+    return data
+
+
+def fresque(settings: Settings) -> dict | None:
+    """La fresque chronologique (fichier JSON deposé sur le serveur, jamais dans le depot), ou None si absente.
+    Relue seulement quand le fichier change. Un fichier mal forme leve ValueError."""
+    path = fresque_path(settings)
+    if not path.is_file():
+        return None
+    try:
+        return _read_fresque(str(path), path.stat().st_mtime)
+    except (OSError, json.JSONDecodeError) as e:
+        raise ValueError(str(e)) from e
 
 
 @cache
@@ -58,7 +104,7 @@ def view(session: Session) -> dict:
                 "total": sum(g["total"] for g in games),
             }
         )
-    return {"eras": eras, "fresque": catalog()["fresque"]}
+    return {"eras": eras}
 
 
 def set_done(session: Session, key: str, done: bool, now: datetime) -> None:

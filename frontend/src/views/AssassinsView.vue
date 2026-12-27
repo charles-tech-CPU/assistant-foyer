@@ -16,12 +16,14 @@
   <p v-if="error" class="error">{{ error }}</p>
   <p v-if="!data && !error" class="muted">Chargement…</p>
 
-  <!-- Fresque chronologique : liens entre jeux, heros, antagonistes, lignees (contenu a venir) -->
-  <section v-if="data && tab === 'fresque'" class="card fresque">
-    <h3>Fresque chronologique</h3>
-    <p v-if="!data.fresque" class="muted">
-      Emplacement réservé : les liens entre jeux, héros, antagonistes et lignées arriveront ici.
+  <!-- Fresque chronologique : la fresque personnelle, deposee sur le serveur (jamais dans le depot) -->
+  <section v-if="tab === 'fresque'" class="card fresque">
+    <p v-if="fresque.loading" class="muted">Chargement de la fresque…</p>
+    <p v-else-if="fresque.missing" class="muted">
+      La fresque n'est pas encore déposée sur le serveur (voir le README, section Assassin's Creed).
     </p>
+    <p v-else-if="fresque.error" class="error">{{ fresque.error }}</p>
+    <AcFresque v-else-if="fresque.doc" :doc="fresque.doc" />
   </section>
 
   <div v-else-if="data" class="layout">
@@ -96,7 +98,8 @@
 <script setup>
 // Assassin's Creed : epoques du recit (fresque personnelle), jeux et DLC de chacune, avec carte et checklist.
 // La progression est commune au foyer : cocher ici coche pour tout le monde.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import AcFresque from '../components/AcFresque.vue'
 import AcMap from '../components/AcMap.vue'
 import api, { errorMessage } from '../services/api'
 
@@ -111,6 +114,23 @@ const busy = ref(false)
 const eraId = ref(null)
 const gameId = ref(null)
 const zone = ref(null)
+const fresque = reactive({ doc: null, loading: false, missing: false, error: '' })
+
+// La fresque (plusieurs centaines de Ko) n'est chargee qu'a l'ouverture de son onglet
+watch(tab, async t => {
+  if (t !== 'fresque' || fresque.doc || fresque.loading) return
+  fresque.loading = true
+  fresque.error = ''
+  try {
+    fresque.doc = await api.getAssassinsFresque()
+    fresque.missing = false
+  } catch (e) {
+    if (e?.response?.status === 404) fresque.missing = true
+    else fresque.error = errorMessage(e, 'Impossible de charger la fresque.')
+  } finally {
+    fresque.loading = false
+  }
+})
 
 const era = computed(() => data.value?.eras.find(e => e.id === eraId.value) ?? null)
 const game = computed(() => era.value?.games.find(g => g.id === gameId.value) ?? null)

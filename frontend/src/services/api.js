@@ -69,6 +69,7 @@ export default {
   // Quiz Pokemon (Pokedex local, parties cote serveur : la reponse n'arrive qu'en fin de partie)
   // Assassin's Creed : epoques, jeux (checklist, carte), progression commune au foyer
   getAssassins: () => client.get('/assassins').then(data),
+  getAssassinsFresque: () => client.get('/assassins/fresque').then(data),
   // key = "<id du jeu>/<id de l'element>" ; renvoie le catalogue a jour
   setAssassinsProgress: (key, done) => client.put('/assassins/progress', { key, done }).then(data),
 

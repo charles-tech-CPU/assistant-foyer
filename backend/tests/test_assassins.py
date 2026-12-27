@@ -34,7 +34,7 @@ def test_les_14_epoques_dans_l_ordre_du_recit(client):
     game = ezio["games"][0]
     assert (game["checklist"], game["done"], game["total"]) == ([], 0, 0)  # vide pour l'instant
     assert game["map"] == {"image": None, "width": None, "height": None, "zones": []}
-    assert r["fresque"] is None  # emplacement reserve
+    assert "fresque" not in r  # servie a part (/api/assassins/fresque), depuis le serveur
 
 
 def test_identifiants_uniques():
@@ -61,3 +61,61 @@ def test_cocher_et_decocher(client, checklist):
 def test_element_inconnu(client, checklist):
     r = client.put("/api/assassins/progress", json={"key": "ac2/inconnu", "done": True})
     assert r.status_code == 404
+
+
+# Fresque de demonstration, inventee pour les tests : la vraie reste sur le serveur, hors du depot.
+DEMO = {
+    "title": "Fresque de démonstration",
+    "lede": "Deux époques inventées.",
+    "eras": [{"name": "Époque A", "dates": "100 à 120", "color": "#1d5f8c"}],
+    "sections": [
+        {"id": "lignee", "title": "Une lignée", "blocks": [
+            {"t": "chain", "nodes": [{"gen": "Génération 1", "cards": [
+                {"color": "#1d5f8c", "label": "VILLE", "name": "Ancêtre", "text": "Le premier."}]}]},
+            {"t": "callout", "paras": [{"text": [{"t": "Je n'ai pas vu cette parenté ailleurs."}], "warn": True}]},
+        ]},
+        {"id": "frise", "title": "La frise", "blocks": [
+            {"t": "timeline", "events": [{"date": "100", "color": "#1d5f8c", "chips": ["Jeu A", "Jeu"],
+                                          "title": "Début", "paras": [[{"t": "Tout commence."}]]}]},
+        ]},
+    ],
+}  # fmt: skip
+
+
+@pytest.fixture
+def fresque_file(settings, tmp_path):
+    path = tmp_path / "fresque.json"
+    settings.ac_fresque_file = str(path)
+    return path
+
+
+def test_fresque_absente(client, fresque_file):
+    r = client.get("/api/assassins/fresque")
+    assert r.status_code == 404
+    assert "pas encore déposée" in r.json()["detail"]
+
+
+def test_fresque_deposee_puis_modifiee(client, fresque_file):
+    import json
+    import os
+
+    fresque_file.write_text(json.dumps(DEMO), encoding="utf-8")
+    r = client.get("/api/assassins/fresque")
+    assert r.status_code == 200
+    assert [s["id"] for s in r.json()["sections"]] == ["lignee", "frise"]
+    assert r.json()["sections"][0]["blocks"][1]["paras"][0]["warn"] is True
+
+    # Fichier remplace sur le serveur : relu sans redemarrage
+    fresque_file.write_text(json.dumps({**DEMO, "title": "Nouvelle version"}), encoding="utf-8")
+    os.utime(fresque_file, (1, 1))
+    assert client.get("/api/assassins/fresque").json()["title"] == "Nouvelle version"
+
+
+def test_fresque_mal_formee(client, fresque_file):
+    import json
+
+    bad = {**DEMO, "sections": [{"id": "x", "title": "X", "blocks": [{"t": "video"}]}]}
+    fresque_file.write_text(json.dumps(bad), encoding="utf-8")
+    r = client.get("/api/assassins/fresque")
+    assert r.status_code == 500
+    assert "bloc inconnu" in r.json()["detail"]
