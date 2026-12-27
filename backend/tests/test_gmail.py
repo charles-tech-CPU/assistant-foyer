@@ -131,7 +131,10 @@ def test_connexion_oauth(client, google, session, caplog):
     url = urlparse(start.headers["location"])
     params = {k: v[0] for k, v in parse_qs(url.query).items()}
     assert f"{url.scheme}://{url.netloc}{url.path}" == gmail.AUTH_URL
-    assert params["scope"] == "https://www.googleapis.com/auth/gmail.modify"
+    # Gmail et, pour la recherche d'emploi, la lecture de Drive (facultative).
+    assert (
+        params["scope"] == "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/drive.readonly"
+    )
     assert (params["access_type"], params["prompt"]) == ("offline", "consent")
     assert (params["redirect_uri"], params["client_id"], params["response_type"]) == (REDIRECT, "client-id", "code")
 

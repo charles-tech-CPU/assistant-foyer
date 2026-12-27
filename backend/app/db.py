@@ -58,6 +58,22 @@ def _add_missing_columns(engine: Engine) -> None:
     if "evolution_details" not in {c["name"] for c in inspect(engine).get_columns("pokemon")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE pokemon ADD COLUMN evolution_details VARCHAR(200)"))
+    if "scopes" not in {c["name"] for c in inspect(engine).get_columns("gmail_account")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE gmail_account ADD COLUMN scopes TEXT"))
+    offer_columns = {c["name"] for c in inspect(engine).get_columns("job_offer")}
+    for column, kind in (("origin", "VARCHAR(20)"), ("salary", "VARCHAR(200)"), ("schedule", "VARCHAR(200)")):
+        if column not in offer_columns:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE job_offer ADD COLUMN {column} {kind}"))
+    if "extra" not in offer_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE job_offer ADD COLUMN extra TEXT"))
+            # Avant les deux recherches, il n'y avait que le Sheet QSE ; statut renomme dans la liste a six statuts.
+            conn.execute(text("UPDATE job_offer SET origin = 'qse' WHERE origin IS NULL"))
+            conn.execute(
+                text("UPDATE job_offer SET local_status = 'candidaté' WHERE local_status = 'candidature envoyée'")
+            )
     # Le defilement des films (film_swipe) est devenu "Decouvrir" pour films, series et jeux.
     if inspect(engine).has_table("film_swipe"):
         with engine.begin() as conn:

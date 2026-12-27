@@ -1,5 +1,7 @@
 """
-Tri automatique des mails Gmail (un seul compte, scope gmail.modify) avec le modele local (Ollama).
+Tri automatique des mails Gmail (un seul compte, scope gmail.modify) avec le modele local (Ollama). La meme
+autorisation demande aussi la lecture de Google Drive (drive.readonly), pour la recherche d'emploi (jobsearch.py) :
+facultative, elle n'empeche jamais le tri des mails.
 
 - Connexion OAuth "Web" : /api/gmail/oauth/start -> consentement Google -> /api/gmail/oauth/callback, qui echange
   le code et garde le refresh token en base (jamais dans les journaux).
@@ -43,6 +45,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 API_URL = "https://gmail.googleapis.com/gmail/v1/users/me"
 SCOPE = "https://www.googleapis.com/auth/gmail.modify"
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 
 AUTO, PENDING, VALIDATED, LEFT = "AUTO", "ATTENTE", "VALIDE", "LAISSE"
 ACCOUNT_ID = 1
@@ -122,7 +125,7 @@ def authorization_url(settings: Settings, return_to: str) -> str:
         "client_id": settings.gmail_client_id,
         "redirect_uri": settings.gmail_redirect_uri,
         "response_type": "code",
-        "scope": SCOPE,
+        "scope": f"{SCOPE} {DRIVE_SCOPE}",
         "access_type": "offline",
         "prompt": "consent",
         "include_granted_scopes": "true",
@@ -182,6 +185,7 @@ def finish_authorization(
     acc.email = email
     acc.connected_at = now.replace(tzinfo=None)
     acc.last_error = None
+    acc.scopes = str(tokens.get("scope", ""))
     session.add(acc)
     session.commit()
     LOG.info("Compte Gmail connecte")
@@ -212,6 +216,7 @@ def status(session: Session, settings: Settings) -> dict:
         "connectedAt": acc.connected_at.isoformat(timespec="minutes") if acc else None,
         "error": acc.last_error if acc else None,
         "aiEnabled": llm.enabled(settings),
+        "driveGranted": drive_granted(session),
         "pending": pending or 0,
         "lastRun": _last_run["at"],
         "lastReport": _last_run["report"],
@@ -243,8 +248,30 @@ def _access_token(session: Session, client: httpx.Client, settings: Settings) ->
     if response.status_code != 200:
         raise GmailError(f"Jeton Gmail non renouvele ({_google_error(response)}).")
     tokens = response.json()
+    if tokens.get("scope") and tokens["scope"] != acc.scopes:
+        acc.scopes = tokens["scope"]  # Google redit ce qui est accorde a chaque renouvellement
+        session.commit()
     _token.update(value=tokens["access_token"], expires=time.monotonic() + float(tokens.get("expires_in", 0)))
     return _token["value"]
+
+
+def drive_granted(session: Session) -> bool:
+    """Le compte connecte a-t-il aussi autorise la lecture de Drive ? (comptes connectes avant : non)"""
+    acc = account(session)
+    return acc is not None and not acc.last_error and DRIVE_SCOPE in (acc.scopes or "").split()
+
+
+def google_get(session: Session, client: httpx.Client, settings: Settings, url: str, **kwargs) -> httpx.Response:
+    """GET authentifie sur une autre API Google (Drive) avec le jeton du compte ; 401 : jeton renouvele une fois."""
+    for attempt in range(2):
+        token = _access_token(session, client, settings)
+        response = client.get(url, headers={"Authorization": f"Bearer {token}"}, **kwargs)
+        if response.status_code == 401 and attempt == 0:
+            _token.update(value=None, expires=0.0)
+            continue
+        response.raise_for_status()
+        return response
+    raise GmailError("Jeton Google refuse.")  # pragma: no cover (la boucle rend ou leve toujours)
 
 
 def _api(session: Session, client: httpx.Client, settings: Settings, method: str, path: str, **kwargs) -> dict:

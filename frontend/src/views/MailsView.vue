@@ -46,6 +46,10 @@
       <div class="row">
         <a v-if="!state.connected" class="button-link" :href="connectUrl">Connecter Gmail</a>
         <button v-else type="button" class="danger small" @click="disconnect">Déconnecter</button>
+        <!-- Compte connecte avant la recherche d'emploi : il faut redonner l'accord, cette fois avec Drive -->
+        <a v-if="state.connected && !state.driveGranted" class="button-link" :href="connectUrl">
+          Autoriser aussi Google Drive (recherche d'emploi)
+        </a>
       </div>
     </template>
   </section>

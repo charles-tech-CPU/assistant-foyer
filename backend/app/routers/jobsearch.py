@@ -1,6 +1,7 @@
 """
-Recherche d'emploi (page discrete /emploi) : offres recopiees du Google Sheet, statut et notes locaux, CV.
-Sans JOBSEARCH_SHEET_URL, tout repond proprement ({"configured": false}, liste vide).
+Recherche d'emploi (onglet /emploi) : offres recopiees des deux Google Sheets (QSE, autre secteur), statut et notes
+locaux, CV. Non configure (ni Drive, ni JOBSEARCH_SHEET_URL) : tout repond proprement ({"configured": false},
+liste vide).
 """
 
 import mimetypes
@@ -29,7 +30,7 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 class LocalIn(BaseModel):
     # Champs absents = inchanges ; "" ou null = vider.
-    localStatus: Literal["candidature envoyée", "pas intéressée", ""] | None = None
+    localStatus: Literal[(*jobsearch.LOCAL_STATUSES, "")] | None = None  # "" ou null : a postuler (par defaut)
     localNotes: str | None = Field(default=None, max_length=5000)
 
 
@@ -41,7 +42,7 @@ def get_status(session: SessionDep, settings: SettingsDep) -> dict:
 
 @router.post("/sync")
 def sync_now(session: SessionDep, client: ClientDep, settings: SettingsDep, now: NowDep) -> dict:
-    """Relit le Sheet tout de suite (sinon toutes les JOBSEARCH_REFRESH_HOURS heures)."""
+    """Relit les Sheets tout de suite (l'ecran le demande a l'ouverture ; sinon toutes les N heures)."""
     return jobsearch.sync(session, client, settings, now)
 
 
@@ -55,7 +56,7 @@ def list_offers(session: SessionDep, settings: SettingsDep) -> list[dict]:
 
 @router.patch("/offers/{offer_id}", responses={404: {"description": "Offre introuvable"}})
 def patch_offer(offer_id: int, body: LocalIn, session: SessionDep) -> dict:
-    """Statut local (candidature envoyee, pas interessee, ou vide) et notes locales : jamais ecrases par le Sheet."""
+    """Statut local (a postuler, candidate, entretien...) et notes locales : jamais ecrases, jamais ecrits ailleurs."""
     offer = session.get(JobOffer, offer_id)
     if offer is None:
         raise HTTPException(status_code=404, detail=f"Offre introuvable : {offer_id}")

@@ -20,10 +20,6 @@
   <main :style="{ '--accent': accent }">
     <router-view />
   </main>
-  <!-- Acces discret a une page hors navigation (volontairement peu visible) -->
-  <footer class="corner">
-    <router-link to="/emploi" class="quiet" aria-label="Outils" title="Outils">◦</router-link>
-  </footer>
 </template>
 
 <script setup>
@@ -42,7 +38,8 @@ const PAGES = [
   { to: '/assassins-creed', label: "Assassin's Creed", icon: '🗡️', color: '#b91c1c' },
   { to: '/apprendre', label: 'Apprendre', icon: '🎓', color: '#6366f1' },
   { to: '/progres', label: 'Progrès', icon: '📈', color: '#14b8a6' },
-  { to: '/mails', label: 'Mails', icon: '📧', color: '#db2777' }
+  { to: '/mails', label: 'Mails', icon: '📧', color: '#db2777' },
+  { to: '/emploi', label: "Recherche d'emploi", icon: '💼', color: '#475569' }
 ]
 
 const route = useRoute()
@@ -50,21 +47,3 @@ const isCurrent = page => (page.exact ? route.path === page.to : route.path.star
 const accent = computed(() => PAGES.find(isCurrent)?.color ?? '#64748b')
 </script>
 
-<style scoped>
-.corner {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 14px 10px;
-  margin-top: auto;
-}
-.quiet {
-  color: var(--text-muted);
-  opacity: 0.35;
-  font-size: 14px;
-  padding: 4px 8px;
-}
-.quiet:hover,
-.quiet:focus-visible {
-  opacity: 0.8;
-}
-</style>

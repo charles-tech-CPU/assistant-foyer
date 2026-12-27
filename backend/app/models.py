@@ -256,8 +256,9 @@ class SurprisePick(Base):
 
 class JobOffer(Base):
     """
-    Une offre de la recherche d'emploi, recopiee du Google Sheet (lecture seule, maintenu ailleurs). Cle : lien de
-    l'offre + date de la recherche. local_status / local_notes sont propres a l'appli : jamais ecrases par la synchro.
+    Une offre de la recherche d'emploi, recopiee d'un des Google Sheets (lecture seule, maintenus ailleurs). Cle : le
+    lien de l'offre, une seule ligne par lien (search_date : la premiere recherche qui l'a trouvee). local_status /
+    local_notes sont propres a l'appli : jamais ecrases par la synchro, jamais ecrits dans les Sheets.
     """
 
     __tablename__ = "job_offer"
@@ -283,6 +284,12 @@ class JobOffer(Base):
     local_status: Mapped[str] = mapped_column(String(30), nullable=True)
     local_notes: Mapped[str] = mapped_column(Text, nullable=True)
     synced_at: Mapped[datetime] = mapped_column(DateTime)
+    # Recherche d'origine : "qse" ou "autre" (autre secteur : admin, accueil, logistique)
+    origin: Mapped[str] = mapped_column(String(20), nullable=True)
+    salary: Mapped[str] = mapped_column(String(200), nullable=True)
+    schedule: Mapped[str] = mapped_column(String(200), nullable=True)
+    # Les colonnes du Sheet sans champ dedie, gardees telles quelles : {"nom de colonne": "valeur"} (JSON)
+    extra: Mapped[str] = mapped_column(Text, nullable=True)
 
 
 class ChildSound(Base):
@@ -361,6 +368,7 @@ class GmailAccount(Base):
     refresh_token: Mapped[str] = mapped_column(Text)
     connected_at: Mapped[datetime] = mapped_column(DateTime)
     last_error: Mapped[str] = mapped_column(String(300), nullable=True)
+    scopes: Mapped[str] = mapped_column(Text, nullable=True)  # autorisations accordees (gmail, drive), separees par " "
 
 
 class GmailMail(Base):

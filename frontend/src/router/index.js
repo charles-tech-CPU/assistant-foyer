@@ -35,7 +35,6 @@ export default createRouter({
     { path: '/apprendre/:subjectKey/:lessonKey', component: LessonView, props: true },
     { path: '/progres', component: ProgressView },
     { path: '/mails', component: MailsView },
-    // Page discrete (hors navigation) : acces par la petite icone en bas de page
     { path: '/emploi', component: JobSearchView }
   ]
 })

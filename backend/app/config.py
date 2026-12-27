@@ -72,8 +72,12 @@ class Settings(BaseSettings):
     # Heure de la relecture automatique des fiches suivies (series : chaque jour), avant le brief.
     media_refresh_time: str = "05:00"
 
-    # Recherche d'emploi (page discrete /emploi) : Google Sheet publie en CSV, lu toutes les N heures.
-    # URL vide = fonctionnalite non configuree. Le CV est range dans JOBSEARCH_DIR (vide : dossier de la base).
+    # Recherche d'emploi (onglet /emploi) : les deux Google Sheets des recherches automatiques, lus toutes les N heures
+    # (et a l'ouverture de la page) via l'API Drive, avec l'autorisation Gmail : pour chaque titre exact, le plus
+    # recemment modifie. Titre vide = recherche ignoree. Sans Drive autorise, JOBSEARCH_SHEET_URL (Sheet QSE publie en
+    # CSV) sert encore. Le CV est range dans JOBSEARCH_DIR (vide : dossier de la base).
+    jobsearch_qse_title: str = "Recherche emploi"
+    jobsearch_other_title: str = "Recherche emploi - autre secteur"
     jobsearch_sheet_url: str = ""
     jobsearch_refresh_hours: float = 6.0
     jobsearch_dir: str = ""

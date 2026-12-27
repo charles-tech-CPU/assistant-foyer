@@ -1,7 +1,7 @@
 <template>
   <div class="job-page">
     <div class="head">
-      <h2>Emploi</h2>
+      <h2>Recherche d'emploi<template v-if="state?.personName"> de {{ state.personName }}</template></h2>
       <div v-if="state?.configured" class="sync muted">
         <span>{{ state.lastSync ? `Mis à jour le ${when(state.lastSync)}` : 'Jamais mis à jour' }}</span>
         <button type="button" class="secondary" :disabled="busy" @click="sync">{{ busy ? 'Mise à jour…' : 'Mettre à jour' }}</button>
@@ -11,8 +11,12 @@
     <p v-if="state?.error" class="error">{{ state.error }}</p>
 
     <p v-if="state && !state.configured" class="notice">
-      Fonctionnalité non configurée : l'adresse du tableau (JOBSEARCH_SHEET_URL) n'est pas définie sur le serveur.
+      Fonctionnalité non configurée : ni Gmail (pour lire Google Drive), ni JOBSEARCH_SHEET_URL sur le serveur.
     </p>
+    <p v-if="state?.configured && !state.driveGranted" class="notice">
+      Pour lire les deux recherches sur Google Drive, <router-link to="/mails">autorise Drive dans l'onglet Mails</router-link>.
+    </p>
+    <p v-if="sheets.length" class="muted small">Lu : {{ sheets.join(' · ') }}. Rien n'est jamais écrit dans les tableaux.</p>
 
     <section class="block" aria-label="CV">
       <h3>{{ state?.personName ? `CV de ${state.personName}` : 'CV' }}</h3>
@@ -29,17 +33,30 @@
     </section>
 
     <template v-if="state?.configured">
-      <div class="filters" role="group" aria-label="Filtrer">
+      <div class="filters" role="group" aria-label="Filtrer par recherche">
         <button
-          v-for="f in FILTERS"
+          v-for="f in originFilters"
           :key="f.value"
           type="button"
           class="secondary"
-          :class="{ on: filter === f.value }"
-          :aria-pressed="filter === f.value"
-          @click="filter = f.value"
+          :class="{ on: origin === f.value }"
+          :aria-pressed="origin === f.value"
+          @click="origin = f.value"
         >
-          {{ f.label }} <span class="muted">({{ count(f.value) }})</span>
+          {{ f.label }} <span class="muted">({{ count(f.value, status) }})</span>
+        </button>
+      </div>
+      <div class="filters" role="group" aria-label="Filtrer par statut">
+        <button
+          v-for="f in statusFilters"
+          :key="f.value"
+          type="button"
+          class="secondary"
+          :class="{ on: status === f.value }"
+          :aria-pressed="status === f.value"
+          @click="status = f.value"
+        >
+          {{ f.label }} <span class="muted">({{ count(origin, f.value) }})</span>
         </button>
       </div>
       <p v-if="loaded && !shown.length" class="muted">Aucune offre ici.</p>
@@ -48,6 +65,7 @@
         <li v-for="o in shown" :key="o.id" class="offer">
           <div class="top">
             <div>
+              <span v-if="o.origin" class="origin">{{ originLabel(o.origin) }}</span>
               <strong>{{ o.jobTitle || 'Poste sans intitulé' }}</strong>
               <span class="muted"> — {{ o.company || 'Entreprise inconnue' }}</span>
             </div>
@@ -56,26 +74,36 @@
           <p class="facts muted">
             {{ [o.location, o.contract, o.platform, o.searchDate && `recherche du ${o.searchDate}`].filter(Boolean).join(' · ') }}
           </p>
+          <p v-if="o.salary || o.schedule" class="facts">
+            <template v-if="o.salary"><span class="label">Salaire :</span> {{ o.salary }}</template>
+            <template v-if="o.salary && o.schedule"> · </template>
+            <template v-if="o.schedule"><span class="label">Horaires :</span> {{ o.schedule }}</template>
+          </p>
           <p v-if="o.mission" class="mission">{{ o.mission }}</p>
+          <p v-if="o.address || o.contactEmail || o.contactPhone" class="facts">
+            <span class="label">Contact :</span>
+            {{ [o.address, o.contactEmail, o.contactPhone].filter(Boolean).join(' · ') }}
+          </p>
+          <!-- Colonnes propres a un des tableaux, gardees telles quelles -->
+          <p v-for="(value, name) in o.extra" :key="name" class="facts">
+            <span class="label">{{ name }} :</span> {{ value }}
+          </p>
           <p class="sheet">
             <span class="label">Réponse (tableau) :</span> {{ o.sheetStatus || '—' }}
             <template v-if="o.appliedDate"> · candidature du {{ o.appliedDate }}</template>
             <template v-if="o.sheetNotes"> · {{ o.sheetNotes }}</template>
           </p>
           <div class="local">
-            <div class="states" role="group" :aria-label="`Suivi de ${o.jobTitle || 'cette offre'}`">
-              <button
-                v-for="s in LOCAL"
-                :key="s.value"
-                type="button"
-                class="secondary state"
-                :class="[{ on: (o.localStatus || '') === s.value }, s.css]"
-                :aria-pressed="(o.localStatus || '') === s.value"
-                @click="save(o, { localStatus: s.value })"
+            <label class="status">
+              <span class="label">Statut</span>
+              <select
+                :value="statusOf(o)"
+                :class="statusClass(statusOf(o))"
+                @change="save(o, { localStatus: $event.target.value })"
               >
-                {{ s.label }}
-              </button>
-            </div>
+                <option v-for="s in statuses" :key="s" :value="s">{{ capitalize(s) }}</option>
+              </select>
+            </label>
             <label class="sr-only" :for="`notes-${o.id}`">Notes</label>
             <textarea
               :id="`notes-${o.id}`"
@@ -93,17 +121,12 @@
 </template>
 
 <script setup>
-// Page discrete (hors navigation) : suivi des offres d'emploi lues dans un Google Sheet tenu ailleurs,
-// avec un suivi local (statut, notes) et le CV. Style sobre, volontairement.
+// Suivi des offres repérées par les deux recherches automatiques (Google Sheets QSE et autre secteur, lus sur Drive,
+// jamais modifies) : statut et notes gardes dans l'appli, CV. Style sobre, volontairement.
 import { computed, onMounted, ref } from 'vue'
 import api, { errorMessage } from '../services/api'
 
-const LOCAL = [
-  { value: '', label: 'Non traité', css: '' },
-  { value: 'candidature envoyée', label: 'Candidature envoyée', css: 'sent' },
-  { value: 'pas intéressée', label: 'Pas intéressée', css: 'no' }
-]
-const FILTERS = [{ value: 'all', label: 'Toutes' }, ...LOCAL]
+const DEFAULT_STATUS = 'à postuler'
 
 const state = ref(null)
 const offers = ref([])
@@ -112,11 +135,25 @@ const loaded = ref(false)
 const busy = ref(false)
 const uploading = ref(false)
 const error = ref('')
-const filter = ref('all')
+const origin = ref('all')
+const status = ref('all')
 
-const matches = (o, f) => f === 'all' || (o.localStatus || '') === f
-const shown = computed(() => offers.value.filter(o => matches(o, filter.value)))
-const count = f => offers.value.filter(o => matches(o, f)).length
+const statuses = computed(() => state.value?.statuses ?? [DEFAULT_STATUS])
+const originFilters = computed(() => [{ value: 'all', label: 'Toutes les recherches' }, ...(state.value?.origins ?? [])])
+const statusFilters = computed(() => [
+  { value: 'all', label: 'Tous les statuts' },
+  ...statuses.value.map(s => ({ value: s, label: capitalize(s) }))
+])
+const sheets = computed(() => Object.values(state.value?.sheets ?? {}))
+const originLabel = value => state.value?.origins?.find(o => o.value === value)?.label ?? value
+const statusOf = o => o.localStatus || DEFAULT_STATUS
+const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1)
+const statusClass = s => ({ 'candidaté': 'sent', 'entretien obtenu': 'good', 'refusé': 'no', 'poste pourvu ou clos': 'no', 'pas intéressée': 'no' })[s] ?? ''
+
+const matches = (o, byOrigin, byStatus) =>
+  (byOrigin === 'all' || o.origin === byOrigin) && (byStatus === 'all' || statusOf(o) === byStatus)
+const shown = computed(() => offers.value.filter(o => matches(o, origin.value, status.value)))
+const count = (byOrigin, byStatus) => offers.value.filter(o => matches(o, byOrigin, byStatus)).length
 
 function when(iso) {
   const d = new Date(iso)
@@ -135,6 +172,8 @@ async function load() {
   } finally {
     loaded.value = true
   }
+  // Les recherches automatiques ont peut-etre ajoute des offres : relecture des tableaux a chaque ouverture.
+  if (state.value?.configured) await sync()
 }
 
 async function sync() {
@@ -204,9 +243,15 @@ button:hover:not(:disabled) { transform: none; filter: none; }
 .label { font-weight: 600; }
 .local { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .states { display: flex; flex-wrap: wrap; gap: 6px; }
-.state { min-height: 34px; padding: 4px 12px; font-size: 13px; font-weight: 600; border-radius: 999px; }
-.state.on { border-color: #475569; background: #f1f5f9; color: #1e293b; }
-.state.sent.on { border-color: #15803d; background: #f0fdf4; color: #166534; }
-.state.no.on { border-color: #9ca3af; background: #f3f4f6; color: #4b5563; }
+.status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.status select { min-height: 36px; padding: 4px 10px; font-size: 14px; font-weight: 600; border-radius: 999px; }
+select.sent { border-color: #15803d; background: #f0fdf4; color: #166534; }
+select.good { border-color: #1d4ed8; background: #eff6ff; color: #1e3a8a; }
+select.no { border-color: #9ca3af; background: #f3f4f6; color: #4b5563; }
+.origin {
+  display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 6px;
+  font-size: 12px; font-weight: 700; background: #f1f5f9; color: #334155; border: 1px solid var(--border);
+}
+.small { font-size: 13px; }
 textarea { min-height: 0; font-size: 14px; padding: 8px 10px; box-shadow: none; }
 </style>

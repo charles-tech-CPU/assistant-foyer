@@ -290,28 +290,40 @@ demande : pas besoin de redémarrer. Sans histoire là-bas, la démonstration
 - API `/api/learning/adventures` : `GET`, `GET /{histoire}`, `POST /{histoire}/start`, `POST /{histoire}/advance`,
   `DELETE /{histoire}/game` (efface la partie).
 
-## Page Emploi (hors navigation)
+## Recherche d'emploi
 
-Route `/emploi`, sans onglet : on y accède par la petite icône discrète en bas à droite. Suivi d'une recherche
-d'emploi tenue ailleurs, dans un Google Sheet **publié en CSV** (lecture seule) :
+Onglet **Recherche d'emploi** (`/emploi`) : les offres repérées par les **deux recherches automatiques** (tenues
+ailleurs), chacune dans son Google Sheet : « Recherche emploi » (postes QSE) et « Recherche emploi - autre secteur »
+(admin, accueil, logistique). **Lecture seule** : rien n'est jamais écrit dans les Sheets, pour ne pas gêner les
+recherches.
 
-- Le CSV est relu toutes les `JOBSEARCH_REFRESH_HOURS` heures (et au démarrage, et par le bouton « Mettre à jour »),
-  redirections suivies, UTF-8. Colonnes lues **par leur nom** (l'ordre peut changer) : Date de la recherche, Intitulé
-  du poste, Entreprise, Plateforme, Lien vers l'offre, Lieu / Accessibilité, Mission principale, Type de contrat,
-  Adresse postale, Adresse mail de contact, Téléphone de contact, Date de candidature, Statut de réponse, Notes.
-- Table `job_offer` (upsert, clé = lien de l'offre + date de la recherche). Le statut local (candidature envoyée /
-  pas intéressée / vide) et les notes locales ne sont jamais écrasés par la relecture.
+- Lecture par l'**API Google Drive**, avec l'autorisation Gmail (même projet Google Cloud, scope `drive.readonly`
+  ajouté) : pour chaque titre exact (`JOBSEARCH_QSE_TITLE`, `JOBSEARCH_OTHER_TITLE`), le Sheet le plus récemment
+  modifié, jamais une « archive », exporté en CSV. Relu toutes les `JOBSEARCH_REFRESH_HOURS` heures, au démarrage, à
+  chaque ouverture de la page et par « Mettre à jour ». Tant que Drive n'est pas autorisé, `JOBSEARCH_SHEET_URL` (Sheet
+  QSE publié en CSV) sert encore.
+- **Une offre = un lien** (sans le « / » final) : revue dans une nouvelle version du Sheet ou dans l'autre recherche,
+  elle met à jour sa ligne, jamais de doublon (les doublons d'avant sont fusionnés). Sa date est celle de la première
+  recherche qui l'a trouvée, son origine (QSE / autre secteur) celle du premier Sheet. Sans lien : intitulé + entreprise.
+- Colonnes lues **par leur nom** (l'ordre peut changer) : date, intitulé, entreprise, plateforme, lien, lieu,
+  mission, salaire, horaires, type de contrat, adresse, mail et téléphone de contact, date de candidature, statut et
+  notes du Sheet. Les autres colonnes sont **gardées telles quelles** et affichées (`extra`).
+- Statut local, modifiable dans l'appli et gardé en base seulement : à postuler (par défaut), candidaté, entretien
+  obtenu, refusé, sans réponse, poste pourvu ou clos (et « pas intéressée », ancien statut). Notes locales. Filtres par
+  recherche et par statut.
 - Un CV (PDF, Word, OpenDocument, 10 Mo au plus), remplacé à chaque envoi, rangé dans `JOBSEARCH_DIR/jobsearch`.
 - API : `GET /api/jobsearch/status`, `POST /api/jobsearch/sync`, `GET /api/jobsearch/offers`,
   `PATCH /api/jobsearch/offers/{id}`, `POST /api/jobsearch/cv?filename=` (corps = le fichier), `GET /api/jobsearch/cv`,
-  `GET /api/jobsearch/cv/info`. Sans `JOBSEARCH_SHEET_URL` : `{"configured": false}`, liste vide, et la page
-  l'indique.
+  `GET /api/jobsearch/cv/info`. Ni Gmail ni `JOBSEARCH_SHEET_URL` : `{"configured": false}`, liste vide.
+
+**Autoriser Drive (une fois)** : activer l'« API Google Drive » dans le projet Google Cloud de Gmail, ajouter le scope
+`.../auth/drive.readonly` à l'écran de consentement, puis onglet **Mails** → « Autoriser aussi Google Drive ».
 
 À venir : résumé des mails importants (Gmail, lecture seule), une fois l'OAuth fait.
 
 ## Tri des mails Gmail
 
-Onglet **Mails** : un seul compte Gmail (scope `gmail.modify`), connecté une fois avec le bouton **Connecter Gmail**.
+Onglet **Mails** : un seul compte Gmail (scope `gmail.modify`, plus `drive.readonly` pour la recherche d'emploi), connecté une fois avec le bouton **Connecter Gmail**.
 
 - **Connexion OAuth** : `GET /api/gmail/oauth/start` redirige vers Google (`access_type=offline`, `prompt=consent` :
   Google renvoie toujours un refresh token) ; `GET /api/gmail/oauth/callback` vérifie le `state` (usage unique,
@@ -381,8 +393,9 @@ Tests et lint du backend : `pytest` (couverture dans `coverage.xml`), `ruff chec
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | (vide) | application Twitch (dev.twitch.tv/console) donnant accès à IGDB ; le serveur obtient lui-même le jeton (OAuth2 client credentials) ; vide = jeux désactivés |
 | `MEDIA_REFRESH_DAYS` | `7` | âge au-delà duquel une fiche de film ou de jeu est relue |
 | `MEDIA_REFRESH_TIME` | `05:00` | relecture automatique des fiches suivies (séries : chaque jour) |
-| `JOBSEARCH_SHEET_URL` | (vide) | adresse CSV du Google Sheet publié (page Emploi) ; vide = fonctionnalité non configurée |
-| `JOBSEARCH_REFRESH_HOURS` | `6` | intervalle de relecture du Sheet |
+| `JOBSEARCH_QSE_TITLE`, `JOBSEARCH_OTHER_TITLE` | `Recherche emploi`, `Recherche emploi - autre secteur` | titres exacts des deux Google Sheets lus sur Drive (vide = recherche ignorée) |
+| `JOBSEARCH_SHEET_URL` | (vide) | adresse CSV du Sheet QSE publié, utilisée tant que Drive n'est pas autorisé |
+| `JOBSEARCH_REFRESH_HOURS` | `6` | intervalle de relecture des Sheets |
 | `JOBSEARCH_DIR` | (dossier de la base, `/data` en prod) | où ranger le CV |
 | `FON_AUDIO_DIR` | (dossier de la base, `/data` en prod) | où ranger les enregistrements des corrections du fon (sous-dossier `fon-audio`) |
 | `ADVENTURES_DIR` | (`adventures` à côté de la base, `/data/adventures` en prod) | histoires de l'aventure de l'enfant (fichiers JSON, jamais dans le dépôt) |
