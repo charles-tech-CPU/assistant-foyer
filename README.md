@@ -178,6 +178,20 @@ précises demandent un import `--evolutions` postérieur à l'ajout du tableau.
 **Classement** (sous les modes) : points de toutes les personnes du foyer, tous modes additionnés ou pour un mode ;
 à égalité de points, même rang (le meilleur record s'affiche d'abord). `GET /api/pokemon/leaderboard?mode=`.
 
+## Assassin's Creed
+
+Onglet **Assassin's Creed** : les 14 époques de la fresque personnelle, dans l'ordre du récit (Odyssey, 431-422 av.
+J.-C. → Chronicles: Russia, 1918). Chaque époque regroupe ses jeux et DLC (Ezio : AC II, Brotherhood, Revelations ;
+Caraïbes : Black Flag, Freedom Cry…), chacun avec sa **checklist** (sections de missions, séquences, collectibles) et
+sa **carte interactive** (image et zones cliquables : toucher une zone filtre la checklist). Une section à part
+**Fresque chronologique** est réservée aux liens entre jeux, héros, antagonistes et lignées.
+
+- Le contenu est **écrit dans le code** (`backend/app/assassins/catalog.json`, format décrit dans son champ `_doc`) et se
+  remplit jeu par jeu ; checklists et cartes sont vides pour l'instant.
+- La progression est **commune au foyer** (table `ac_progress`, une ligne par élément coché, clé
+  `<id du jeu>/<id de l'élément>` : ne jamais changer un id déjà utilisé). `GET /api/assassins`,
+  `PUT /api/assassins/progress` (`{key, done}`).
+
 ## Apprentissage
 
 Onglet **Apprendre** : des leçons avec exercice corrigé, une progression par niveau et un suivi par personne du foyer (calendrier-foyer).

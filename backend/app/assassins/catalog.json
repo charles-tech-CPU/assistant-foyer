@@ -1,0 +1,500 @@
+{
+  "_doc": "Fresque Assassin's Creed : epoques dans l'ordre du recit (la fresque personnelle), jeux et DLC de chacune. checklist = sections {id, title, items: [{id, label, zone?}]} ; map = image et zones cliquables {id, name, points: [[x, y], ...]} en pixels de l'image (width x height). Les id ne changent jamais : la progression du foyer est gardee par \"<id du jeu>/<id de l'element>\".",
+  "eras": [
+    {
+      "id": "odyssey",
+      "title": "Odyssey",
+      "period": "431-422 av. J.-C.",
+      "games": [
+        {
+          "id": "odyssey",
+          "title": "Assassin's Creed Odyssey",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "odyssey-premiere-lame",
+          "title": "L'Héritage de la première lame",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "odyssey-atlantide",
+          "title": "Le Sort de l'Atlantide",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "origins",
+      "title": "Origins",
+      "period": "49-30 av. J.-C.",
+      "games": [
+        {
+          "id": "origins",
+          "title": "Assassin's Creed Origins",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "origins-hidden-ones",
+          "title": "Ceux qu'on ne voit pas",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "origins-pharaons",
+          "title": "La Malédiction des pharaons",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "mirage",
+      "title": "Mirage",
+      "period": "861-862",
+      "games": [
+        {
+          "id": "mirage",
+          "title": "Assassin's Creed Mirage",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "valhalla",
+      "title": "Valhalla",
+      "period": "872-886",
+      "games": [
+        {
+          "id": "valhalla",
+          "title": "Assassin's Creed Valhalla",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "valhalla-druides",
+          "title": "La Colère des druides",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "valhalla-paris",
+          "title": "Le Siège de Paris",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "valhalla-ragnarok",
+          "title": "L'Aube du Ragnarök",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "valhalla-dernier-chapitre",
+          "title": "Le Dernier Chapitre",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "altair",
+      "title": "Altaïr",
+      "period": "1190-1257",
+      "games": [
+        {
+          "id": "ac1",
+          "title": "Assassin's Creed",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "altairs-chronicles",
+          "title": "Altaïr's Chronicles",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "bloodlines",
+          "title": "Bloodlines",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "ezio",
+      "title": "Ezio",
+      "period": "1459-1524",
+      "games": [
+        {
+          "id": "ac2",
+          "title": "Assassin's Creed II",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "brotherhood",
+          "title": "Brotherhood",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "revelations",
+          "title": "Revelations",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "chronicles-china",
+      "title": "Chronicles: China",
+      "period": "1526-1532",
+      "games": [
+        {
+          "id": "chronicles-china",
+          "title": "Assassin's Creed Chronicles: China",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "shadows",
+      "title": "Shadows",
+      "period": "1581-1582",
+      "games": [
+        {
+          "id": "shadows",
+          "title": "Assassin's Creed Shadows",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "shadows-awaji",
+          "title": "Les Griffes d'Awaji",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "caraibes",
+      "title": "Caraïbes",
+      "period": "1715-1737",
+      "games": [
+        {
+          "id": "black-flag",
+          "title": "Black Flag",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "freedom-cry",
+          "title": "Freedom Cry",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "colonies",
+      "title": "Colonies",
+      "period": "1752-1783",
+      "games": [
+        {
+          "id": "rogue",
+          "title": "Rogue",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "ac3",
+          "title": "Assassin's Creed III",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "ac3-washington",
+          "title": "La Tyrannie du roi Washington",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "liberation",
+          "title": "Liberation",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "unity",
+      "title": "Unity",
+      "period": "1776-1794",
+      "games": [
+        {
+          "id": "unity",
+          "title": "Assassin's Creed Unity",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "unity-dead-kings",
+          "title": "Dead Kings",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "chronicles-india",
+      "title": "Chronicles: India",
+      "period": "1839-1841",
+      "games": [
+        {
+          "id": "chronicles-india",
+          "title": "Assassin's Creed Chronicles: India",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "syndicate",
+      "title": "Syndicate",
+      "period": "1868-1888",
+      "games": [
+        {
+          "id": "syndicate",
+          "title": "Assassin's Creed Syndicate",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        },
+        {
+          "id": "syndicate-jack",
+          "title": "Jack l'Éventreur",
+          "kind": "dlc",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "chronicles-russia",
+      "title": "Chronicles: Russia",
+      "period": "1918",
+      "games": [
+        {
+          "id": "chronicles-russia",
+          "title": "Assassin's Creed Chronicles: Russia",
+          "kind": "jeu",
+          "checklist": [],
+          "map": {
+            "image": null,
+            "width": null,
+            "height": null,
+            "zones": []
+          }
+        }
+      ]
+    }
+  ],
+  "fresque": null
+}

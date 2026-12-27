@@ -66,6 +66,11 @@ export default {
     client.post('/media/discover', { person, kind, externalId, seen, later, name }).then(data),
 
   // Quiz Pokemon (Pokedex local, parties cote serveur : la reponse n'arrive qu'en fin de partie)
+  // Assassin's Creed : epoques, jeux (checklist, carte), progression commune au foyer
+  getAssassins: () => client.get('/assassins').then(data),
+  // key = "<id du jeu>/<id de l'element>" ; renvoie le catalogue a jour
+  setAssassinsProgress: (key, done) => client.put('/assassins/progress', { key, done }).then(data),
+
   getPokedexStatus: () => client.get('/pokemon/status').then(data),
   // { detailed : niveaux importes ou non, pokemon : une ligne par Pokemon }
   getPokedexTable: () => client.get('/pokemon/pokedex').then(data),

@@ -390,3 +390,12 @@ class GmailMail(Base):
     reason: Mapped[str] = mapped_column(String(300), nullable=True)
     processed_at: Mapped[datetime] = mapped_column(DateTime)
     classified_at: Mapped[datetime] = mapped_column(DateTime, nullable=True, index=True)
+
+
+class AcProgress(Base):
+    """Un element coche d'une checklist Assassin's Creed (mission, sequence, collectible), commun au foyer."""
+
+    __tablename__ = "ac_progress"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)  # "<id du jeu>/<id de l'element>"
+    done_at: Mapped[datetime] = mapped_column(DateTime)

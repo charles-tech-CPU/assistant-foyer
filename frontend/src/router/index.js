@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import AssassinsView from '../views/AssassinsView.vue'
 import BooksView from '../views/BooksView.vue'
 import BriefView from '../views/BriefView.vue'
 import ChatView from '../views/ChatView.vue'
@@ -25,6 +26,7 @@ export default createRouter({
     { path: '/livres', component: BooksView },
     { path: '/discuter', component: ChatView },
     { path: '/pokemon', component: PokemonView },
+    { path: '/assassins-creed', component: AssassinsView },
     { path: '/apprendre', component: LearningView },
     // Parcours personnalise de l'enfant et son aventure (avant /apprendre/:subjectKey, plus general)
     { path: '/apprendre/enfant', component: ChildLearningView },

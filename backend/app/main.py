@@ -15,6 +15,7 @@ from app.media import library
 from app.routers import (
     adventure,
     alexa,
+    assassins,
     books,
     brief,
     calendar,
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None, scheduler: bool = True) -> Fast
     app.include_router(alexa.router)
     app.include_router(jobsearch.router)
     app.include_router(gmail.router)
+    app.include_router(assassins.router)
 
     @app.get("/api/health")
     def health() -> dict:

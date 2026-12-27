@@ -39,6 +39,7 @@ const PAGES = [
   { to: '/livres', label: 'Livres', icon: '📖', color: '#8b5cf6' },
   { to: '/discuter', label: 'Discuter', icon: '💬', color: '#0ea5e9' },
   { to: '/pokemon', label: 'Pokémon', icon: '⚡', color: '#eab308' },
+  { to: '/assassins-creed', label: "Assassin's Creed", icon: '🗡️', color: '#b91c1c' },
   { to: '/apprendre', label: 'Apprendre', icon: '🎓', color: '#6366f1' },
   { to: '/progres', label: 'Progrès', icon: '📈', color: '#14b8a6' },
   { to: '/mails', label: 'Mails', icon: '📧', color: '#db2777' }
