@@ -21,20 +21,6 @@
     </div>
     <p v-if="round.question.types" class="types">{{ round.question.types.join(' / ') }}</p>
     <p v-if="round.question.number" class="dex">N° {{ round.question.number }}</p>
-    <table v-if="round.question.stats" class="stats">
-      <tbody>
-        <tr v-for="s in round.question.stats" :key="s.label">
-          <th scope="row">{{ s.label }}</th>
-          <td class="value">{{ s.value }}</td>
-          <td class="bar-cell"><span class="bar" :style="{ width: `${Math.min(100, s.value / 1.8)}%` }"></span></td>
-        </tr>
-        <tr>
-          <th scope="row">Total</th>
-          <td class="value">{{ round.question.total }}</td>
-          <td></td>
-        </tr>
-      </tbody>
-    </table>
 
     <template v-if="round.kind === 'grid'">
       <QuizGrid :round="round" :selected="cell" :busy="busy" @select="selectCell" />
@@ -44,8 +30,45 @@
       </p>
     </template>
 
+    <!-- Devine les stats : une statistique par Pokemon, chacune une seule fois ; le verdict a la fin -->
+    <div v-if="round.kind === 'draft'" class="draft">
+      <div v-if="!round.finished" class="stat-picks">
+        <button
+          v-for="c in round.question.choices"
+          :key="c.key"
+          type="button"
+          class="secondary"
+          :disabled="busy || c.used"
+          @click="emit('answer', c.key)"
+        >
+          {{ c.name }}<span v-if="c.used" class="sr-only"> (déjà attribuée)</span>
+        </button>
+      </div>
+      <table v-if="round.turns.length" class="turns">
+        <thead>
+          <tr>
+            <th scope="col">Pokémon</th>
+            <th scope="col">Ton choix</th>
+            <th v-if="round.finished" scope="col">Sa plus haute</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in round.turns" :key="t.id" :class="round.finished ? (t.ok ? 'ok' : 'ko') : ''">
+            <th scope="row" class="who">
+              <img v-if="t.imageUrl" :src="t.imageUrl" alt="" />
+              {{ t.name }}
+            </th>
+            <td>
+              {{ t.statLabel }}<template v-if="round.finished"> ({{ t.value }}) {{ t.ok ? '✅' : '❌' }}</template>
+            </td>
+            <td v-if="round.finished">{{ t.best.map(b => `${b.label} (${b.value})`).join(', ') }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <!-- Choix (duel, intrus) -->
-    <div v-if="round.kind === 'choice'" class="choices">
+    <div v-else-if="round.kind === 'choice'" class="choices">
       <button
         v-for="c in round.question.choices"
         :key="c.key"
@@ -344,24 +367,44 @@ img.silhouette {
   font-weight: 800;
   margin: 0;
 }
-.stats {
-  width: 100%;
-  max-width: 520px;
-  border-collapse: collapse;
+.stat-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
 }
-.stats th {
+.stat-picks button:disabled {
+  text-decoration: line-through;
+  opacity: 0.45;
+}
+.turns {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  font-size: 14px;
+}
+.turns th,
+.turns td {
+  padding: 6px 8px;
   text-align: left;
+}
+.turns thead th {
+  color: var(--text-muted);
   font-weight: 600;
-  padding: 4px 10px 4px 0;
-  white-space: nowrap;
 }
-.stats .value {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  padding-right: 10px;
+.turns .who img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  vertical-align: middle;
 }
-.bar-cell {
-  width: 100%;
+.turns tr.ok td,
+.turns tr.ok th {
+  background: #e3f5ea;
+}
+.turns tr.ko td,
+.turns tr.ko th {
+  background: #fde8e8;
 }
 .bar {
   display: block;

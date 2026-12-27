@@ -140,7 +140,7 @@ def test_statut_et_modes(client, pokedex):
         "generation",
         "numero",
         "citer",
-        "stats",
+        "draft",
         "compare",
         "evolution",
         "intrus",
@@ -182,9 +182,7 @@ def test_qui_est_ce(client, pokedex, pick):
 
 
 def test_trop_d_erreurs_et_abandon(client, pokedex, pick):
-    r = start(client, "stats", generation=1)
-    assert r["question"]["stats"][0] == {"label": "PV", "value": 45}
-    assert "imageUrl" not in r["question"]
+    r = start(client, "qui", generation=1)
     for name in ("Carapuce", "Pikachu", "Évoli"):
         r = answer(client, r, name)
     assert r["finished"] and r["points"] == 0
@@ -193,7 +191,54 @@ def test_trop_d_erreurs_et_abandon(client, pokedex, pick):
     r = client.post(f"/api/pokemon/rounds/{r['id']}/finish").json()
     assert r["finished"] and r["points"] == 0
     assert r["solution"][0]["name"] == "Bulbizarre"
-    assert scores(client)["qui"] == (0, 1, 0)
+    assert scores(client)["qui"] == (0, 2, 0)
+
+
+def test_devine_les_stats(client, pokedex, pick):
+    # Tirage : les 6 premiers du Pokedex. Bulbizarre (PV 45, Attaque 49, le reste a 50), Herbizarre (Attaque 62),
+    # Florizarre (PV 80), puis Salameche, Reptincel et Dracaufeu (tout a 50).
+    r = start(client, "draft", generation=1)
+    q = r["question"]
+    assert q["prompt"] == "Tour 1 / 6 : quelle est la statistique la plus haute de Bulbizarre ?"
+    assert (q["name"], q["types"], q["imageUrl"]) == ("Bulbizarre", ["Plante", "Poison"], "https://img/1.png")
+    assert [(c["key"], c["used"]) for c in q["choices"]][:2] == [("hp", False), ("attack", False)]
+    assert r["turns"] == [] and r["solution"] is None
+
+    r = answer(client, r, "hp")  # rate : 45, la plus basse
+    assert r["question"]["name"] == "Herbizarre"
+    assert [c["key"] for c in r["question"]["choices"] if c["used"]] == ["hp"]
+    # Rien ne trahit le verdict avant la fin.
+    assert r["turns"] == [{**r["turns"][0], "stat": "hp", "statLabel": "PV"}] and "ok" not in r["turns"][0]
+    assert r["feedback"]["message"] == "PV pour Bulbizarre : noté."
+    # Une statistique deja attribuee n'est plus proposable.
+    assert client.post(f"/api/pokemon/rounds/{r['id']}/answer", json={"answer": "hp"}).status_code == 409
+    assert client.post(f"/api/pokemon/rounds/{r['id']}/answer", json={"answer": "x"}).status_code == 409
+
+    r = answer(client, r, "attack")  # Herbizarre : Attaque 62, bien vu
+    assert r["question"]["prompt"].startswith("Tour 3 / 6")
+    for stat in ("defense", "sp_attack", "sp_defense"):  # Florizarre : PV 80, rate ; puis egalites a 50 : bien vus
+        r = answer(client, r, stat)
+    assert not r["finished"] and r["question"]["name"] == "Dracaufeu"
+    r = answer(client, r, "speed")
+    assert r["finished"] and r["points"] == 4
+    assert r["feedback"]["message"] == "4 / 6 bien vus."
+    assert r["question"] == {"prompt": "Ta statistique était-elle la plus haute de chaque Pokémon ?"}
+    assert [(t["name"], t["stat"], t["ok"]) for t in r["turns"]] == [
+        ("Bulbizarre", "hp", False),
+        ("Herbizarre", "attack", True),
+        ("Florizarre", "defense", False),
+        ("Salamèche", "sp_attack", True),
+        ("Reptincel", "sp_defense", True),
+        ("Dracaufeu", "speed", True),
+    ]
+    assert r["turns"][0]["value"] == 45
+    assert r["turns"][2]["best"] == [{"label": "PV", "value": 80}]
+    assert scores(client)["draft"] == (4, 1, 4)
+
+
+def test_devine_les_stats_pokedex_trop_petit(client, pokedex, pick):
+    r = client.post("/api/pokemon/rounds", json={"person": ME, "mode": "draft", "generation": 2})
+    assert r.status_code == 422
 
 
 def test_numero_dans_les_deux_sens(client, pokedex, pick):

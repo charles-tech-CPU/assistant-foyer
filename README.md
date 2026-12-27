@@ -154,7 +154,7 @@ docker exec assistant-foyer-backend python -m app.pokemon.importer --evolutions 
 | Toute une génération | Génération choisie avant de commencer ; grille façon Pokédex (une case par numéro, le sprite apparaît à sa place une fois nommé) | 1 par Pokémon trouvé |
 | Numéro du Pokédex | Numéro → nom, ou nom → numéro avec « plus grand / plus petit » | 3 ; 3 erreurs (nom) ou 5 essais (numéro) |
 | Tout un type | Type choisi avant de commencer ; citer tous ses Pokémon (type 1 ou 2), toutes générations, sans chrono ni limite d'erreurs | 1 par Pokémon trouvé |
-| Devine par les stats | Seulement les 6 stats et leur total, sans image | 6, −1 par indice ou erreur |
+| Devine les stats | 6 Pokémon à la suite : pour chacun, choisir la statistique qu'on croit la plus haute ; chaque statistique ne sert qu'une fois. Verdict tour par tour à la fin (égalité au sommet : chacune compte) | 1 par tour bien vu (sur 6) |
 | Duel de stats | Deux Pokémon : plus de PV, d'Attaque, plus rapide, plus grand, plus lourd… (jamais d'égalité) | 1 |
 | Évolutions | « En quoi évolue X ? » (toute évolution acceptée) ou « De quel Pokémon évolue X ? » | 4, −1 par indice ou erreur |
 | L'intrus | Quatre Pokémon, trois partagent un type | 2 (−1 si on demande le type commun) |

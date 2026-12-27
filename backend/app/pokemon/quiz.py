@@ -7,6 +7,7 @@ Types de modes :
 - "number" : un numero du Pokedex a trouver, avec "plus grand" / "plus petit" ;
 - "list"   : le plus de noms possibles d'un ensemble (1 point par nom trouve) ;
 - "choice" : un choix parmi des propositions, une seule tentative ;
+- "draft"  : 6 Pokemon a la suite, une statistique a attribuer a chacun (chaque statistique ne sert qu'une fois) ;
 - "guess"  : un Pokemon secret a deviner nom apres nom, chaque proposition comparee au secret (facon Pokedle) ;
 - "grid"   : une grille 3x3 a remplir, un Pokemon different par case (criteres : grid.py).
 
@@ -91,13 +92,12 @@ MODES = {
         "kind": "list",
         "hints": ["silhouette"],
     },
-    "stats": {
-        "label": "Devine par les stats",
-        "description": "Seulement les statistiques, sans image : à toi de reconnaître le Pokémon.",
-        "kind": "single",
-        "base": 6,
-        "maxWrong": 3,
-        "hints": ["size", "types", "generation", "number", "silhouette"],
+    "draft": {
+        "label": "Devine les stats",
+        "description": "6 Pokémon à la suite : pour chacun, choisis la statistique que tu crois la plus haute. "
+        "Chaque statistique ne sert qu'une fois !",
+        "kind": "draft",
+        "hints": [],
     },
     "compare": {
         "label": "Duel de stats",
@@ -264,17 +264,6 @@ def _question_qui(session: Session, generation: int | None, **_) -> dict:
     return _new_state({"prompt": "Qui est-ce ?", "imageUrl": p.image_url, "silhouette": True}, [p.id])
 
 
-def _question_stats(session: Session, generation: int | None, **_) -> dict:
-    p = rng.choice(_pool(session, generation))
-    stats = [{"label": label, "value": getattr(p, column)} for column, label in STATS.items()]
-    question = {
-        "prompt": "Quel Pokémon a ces statistiques ?",
-        "stats": stats,
-        "total": sum(s["value"] for s in stats),
-    }
-    return _new_state(question, [p.id])
-
-
 def _question_numero(session: Session, generation: int | None, **_) -> dict:
     p = rng.choice(_pool(session, generation))
     if rng.random() < 0.5:
@@ -411,6 +400,25 @@ def _question_fort(session: Session, generation: int | None, **_) -> dict:
     return _new_state(question, [p.id], choice=tops, values=values)
 
 
+def _draft_question(p: Pokemon, used: list[str], turn: int) -> dict:
+    """Le tour en cours de "Devine les stats" : le Pokemon (sans ses stats) et les statistiques encore libres."""
+    return {
+        "prompt": f"Tour {turn} / {len(STATS)} : quelle est la statistique la plus haute de {p.name_fr} ?",
+        "name": p.name_fr,
+        "imageUrl": p.image_url,
+        "types": types_fr(p),
+        "choices": [{"key": c, "name": label, "used": c in used} for c, label in STATS.items()],
+    }
+
+
+def _question_draft(session: Session, generation: int | None, **_) -> dict:
+    pool = _pool(session, generation)
+    if len(pool) < len(STATS):
+        raise QuizError("Pas assez de Pokémon pour six tours.")
+    lineup = rng.sample(pool, len(STATS))  # cache : les Pokemon des tours a venir
+    return _new_state(_draft_question(lineup[0], [], 1), [p.id for p in lineup], turns=[])
+
+
 def _question_devine(session: Session, generation: int | None, **_) -> dict:
     p = rng.choice(_pool(session, generation))
     where = f" de la génération {generation}" if generation else ""
@@ -442,7 +450,7 @@ QUESTIONS = {
     "generation": _question_generation,
     "numero": _question_numero,
     "citer": _question_citer,
-    "stats": _question_stats,
+    "draft": _question_draft,
     "compare": _question_compare,
     "evolution": _question_evolution,
     "intrus": _question_intrus,
@@ -533,6 +541,8 @@ def answer(session: Session, round_: QuizRound, value: str, now: datetime, cell:
         _answer_number(round_, state, value, now)
     elif kind == "guess":
         _answer_guess(session, round_, state, value, now)
+    elif kind == "draft":
+        _answer_draft(session, round_, state, value, now)
     elif kind == "list":
         if _expired(state, now):
             state["feedback"] = {"ok": False, "message": "Temps écoulé !"}
@@ -675,6 +685,41 @@ def _answer_list(session: Session, round_: QuizRound, state: dict, value: str, n
         _finish(round_, state, _list_points(state), now)
 
 
+def _answer_draft(session: Session, round_: QuizRound, state: dict, value: str, now: datetime) -> None:
+    used = [t["stat"] for t in state["turns"]]
+    if value not in STATS or value in used:
+        raise QuizError("Choisis une statistique encore libre.")
+    pokemons = {p.id: p for p in _all(session)}
+    p = pokemons[state["answer"][len(used)]]
+    values = {column: getattr(p, column) for column in STATS}
+    best = max(values.values())
+    # Egalite au sommet : chacune des statistiques a egalite est la plus haute.
+    tops = [c for c in STATS if values[c] == best]
+    state["turns"].append({"id": p.id, "stat": value, "values": values, "tops": tops})
+    used.append(value)
+    state["feedback"] = {"ok": None, "message": f"{STATS[value]} pour {p.name_fr} : noté."}
+    if len(used) == len(STATS):
+        score = sum(t["stat"] in t["tops"] for t in state["turns"])
+        state["feedback"] = {"ok": score > 0, "message": f"{score} / {len(STATS)} bien vus."}
+        state["question"] = {"prompt": "Ta statistique était-elle la plus haute de chaque Pokémon ?"}
+        _finish(round_, state, score, now)
+        return
+    state["question"] = _draft_question(pokemons[state["answer"][len(used)]], used, len(used) + 1)
+
+
+def _draft_turns(state: dict, pokemons: dict[int, Pokemon], finished: bool) -> list[dict]:
+    """Les tours joues : le Pokemon et la statistique choisie ; a la fin seulement, les valeurs et le verdict."""
+    turns = []
+    for t in state["turns"]:
+        turn = {**summary(pokemons[t["id"]]), "stat": t["stat"], "statLabel": STATS[t["stat"]]}
+        if finished:
+            turn["ok"] = t["stat"] in t["tops"]
+            turn["value"] = t["values"][t["stat"]]
+            turn["best"] = [{"label": STATS[c], "value": t["values"][c]} for c in t["tops"]]
+        turns.append(turn)
+    return turns
+
+
 def _cell_points(state: dict, cell: int) -> int:
     """Valeur actuelle d'une case : sa rarete, moins 1 par erreur dans cette case (au moins 1)."""
     return max(1, grid.points(len(state["cells"][cell])) - state["misses"][cell])
@@ -770,7 +815,7 @@ def view(session: Session, round_: QuizRound) -> dict:
     """La partie telle que l'ecran la voit : la reponse n'apparait qu'une fois la partie terminee."""
     state = _state(round_)
     mode = MODES[round_.mode]
-    pokemons = {p.id: p for p in _all(session)} if state["found"] or round_.finished else {}
+    pokemons = {p.id: p for p in _all(session)} if state["found"] or state.get("turns") or round_.finished else {}
     taken = {h["kind"] for h in state["hints"]}
     kind = kind_of(round_, state)
     result = {
@@ -806,6 +851,10 @@ def view(session: Session, round_: QuizRound) -> dict:
         if round_.mode == "intrus":  # les types se devoilent a la fin
             choices = [{**c, "types": types_fr(pokemons[int(c["key"])])} for c in state["question"]["choices"]]
             result["question"] = {**state["question"], "choices": choices}
+    if kind == "draft":
+        result["turns"] = _draft_turns(state, pokemons, round_.finished)
+        if round_.finished:
+            result["solution"] = []  # les tours disent deja tout
     if kind == "grid":
         result["cells"] = [_cell_view(state, i, pokemons, round_.finished) for i in range(grid.CELLS)]
     if round_.mode in SAVED_MODES:
