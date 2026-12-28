@@ -56,13 +56,14 @@
           :aria-pressed="status === f.value"
           @click="status = f.value"
         >
+          <span v-if="statusClass(f.value)" class="dot" :class="statusClass(f.value)" aria-hidden="true"></span>
           {{ f.label }} <span class="muted">({{ count(origin, f.value) }})</span>
         </button>
       </div>
       <p v-if="loaded && !shown.length" class="muted">Aucune offre ici.</p>
 
       <ul class="offers">
-        <li v-for="o in shown" :key="o.id" class="offer" :class="{ 'to-check': statusOf(o) === 'à vérifier manuellement' }">
+        <li v-for="o in shown" :key="o.id" class="offer" :class="statusClass(statusOf(o))">
           <div class="top">
             <div>
               <span v-if="o.origin" class="origin">{{ originLabel(o.origin) }}</span>
@@ -127,6 +128,17 @@ import { computed, onMounted, ref } from 'vue'
 import api, { errorMessage } from '../services/api'
 
 const DEFAULT_STATUS = 'à postuler'
+// Code couleur : une classe par statut (LOCAL_STATUSES cote backend), couleurs definies dans le style.
+const STATUS_CLASSES = {
+  'à postuler': 's-apply',
+  'à vérifier manuellement': 's-check',
+  'candidaté': 's-sent',
+  'entretien obtenu': 's-interview',
+  'refusé': 's-refused',
+  'sans réponse': 's-silent',
+  'poste pourvu ou clos': 's-closed',
+  'pas intéressée': 's-no'
+}
 
 const state = ref(null)
 const offers = ref([])
@@ -148,7 +160,7 @@ const sheets = computed(() => Object.values(state.value?.sheets ?? {}))
 const originLabel = value => state.value?.origins?.find(o => o.value === value)?.label ?? value
 const statusOf = o => o.localStatus || DEFAULT_STATUS
 const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1)
-const statusClass = s => ({ 'à vérifier manuellement': 'check', 'candidaté': 'sent', 'entretien obtenu': 'good', 'refusé': 'no', 'poste pourvu ou clos': 'no', 'pas intéressée': 'no' })[s] ?? ''
+const statusClass = s => STATUS_CLASSES[s] ?? ''
 
 const matches = (o, byOrigin, byStatus) =>
   (byOrigin === 'all' || o.origin === byOrigin) && (byStatus === 'all' || statusOf(o) === byStatus)
@@ -216,7 +228,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-/* Sobre et neutre : pas de couleurs vives ni de relief ici. */
+/* Sobre et neutre, sans relief : seules les couleurs de statut ressortent. */
 .job-page { --accent: #64748b; max-width: 860px; margin: 0 auto; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .head h2 { margin: 8px 0; font-size: 22px; color: var(--text); }
@@ -245,12 +257,19 @@ button:hover:not(:disabled) { transform: none; filter: none; }
 .states { display: flex; flex-wrap: wrap; gap: 6px; }
 .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .status select { min-height: 36px; padding: 4px 10px; font-size: 14px; font-weight: 600; border-radius: 999px; }
-/* A verifier a la main : liseré ambre sur la carte, pour la distinguer des offres "à postuler" */
-.offer.to-check { border-left: 4px solid #d97706; background: #fffbeb; }
-select.check { border-color: #d97706; background: #fffbeb; color: #92400e; }
-select.sent { border-color: #15803d; background: #f0fdf4; color: #166534; }
-select.good { border-color: #1d4ed8; background: #eff6ff; color: #1e3a8a; }
-select.no { border-color: #9ca3af; background: #f3f4f6; color: #4b5563; }
+/* Code couleur des statuts : liseré de la carte, menu du statut et pastille des filtres. */
+.s-apply { --status: #2563eb; --on-status: #fff; }
+.s-check { --status: #f59e0b; --on-status: #451a03; }
+.s-sent { --status: #7c3aed; --on-status: #fff; }
+.s-interview { --status: #22c55e; --on-status: #052e16; }
+.s-refused { --status: #dc2626; --on-status: #fff; }
+.s-silent { --status: #d1d5db; --on-status: #374151; }
+.s-closed { --status: #4b5563; --on-status: #fff; }
+.s-no { --status: #d6bf9c; --on-status: #4a3520; }
+.offer[class*='s-'] { border-left: 6px solid var(--status); }
+.status select[class*='s-'] { border-color: var(--status); background-color: var(--status); color: var(--on-status); }
+.status option { background: #fff; color: var(--text); }
+.dot { display: inline-block; width: 11px; height: 11px; margin-right: 4px; border-radius: 50%; background: var(--status); }
 .origin {
   display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 6px;
   font-size: 12px; font-weight: 700; background: #f1f5f9; color: #334155; border: 1px solid var(--border);
